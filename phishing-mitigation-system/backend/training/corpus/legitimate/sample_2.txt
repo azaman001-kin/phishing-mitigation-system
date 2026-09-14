@@ -1,0 +1,5 @@
+About Our Company. Founded in 2010, our team is dedicated to building
+reliable software tools for small businesses. We believe in transparent
+pricing and responsive customer support. Explore our documentation to learn
+how to integrate our API into your existing workflow. Contact our support
+team if you have any questions about our services.

@@ -1,0 +1,49 @@
+#phishing-warning-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: rgba(20, 0, 0, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #fff;
+}
+
+#phishing-warning-overlay .pw-box {
+  max-width: 480px;
+  padding: 32px;
+  background: #b71c1c;
+  border-radius: 12px;
+  text-align: center;
+}
+
+#phishing-warning-overlay h1 {
+  margin-top: 0;
+}
+
+#phishing-warning-overlay .pw-url {
+  font-size: 12px;
+  word-break: break-all;
+  opacity: 0.85;
+}
+
+#phishing-warning-overlay button {
+  margin: 8px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+#pw-leave {
+  background: #fff;
+  color: #b71c1c;
+}
+
+#pw-proceed {
+  background: transparent;
+  color: #fff;
+  border: 1px solid #fff;
+}
