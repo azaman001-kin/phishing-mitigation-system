@@ -1,0 +1,5 @@
+# Build-time only. Nothing here runs in production — the deployed system is
+# pure PHP, reading the model.json this pipeline emits.
+scikit-learn>=1.5
+regex>=2024.0        # PHP's \p{L}/\p{N} classes; the stdlib `re` cannot do these
+numpy>=2.0
