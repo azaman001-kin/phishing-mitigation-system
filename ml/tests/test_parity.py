@@ -1,20 +1,8 @@
 #!/usr/bin/env python3
-"""
-Tokeniser parity harness.
+"""Verify identical tokens from the Python and PHP preprocessors.
 
-Runs the same strings through his real TextPreprocessor.php and through our
-Python port, and fails loudly on any difference.
-
-This matters because his PHP tokenises at inference time while we tokenise at
-training time. If the two disagree, the vocabulary keys in model.json will not
-match the strings PHP looks up at predict time, every mismatched token silently
-scores as unseen, and accuracy degrades with no error anywhere. There is no way
-to notice that from the outside, so it gets a test.
-
-PHP runs from the local binary if one is installed, otherwise from the php:8-cli
-container. Nothing in backend/ is modified.
-
-    python ml/tests/test_parity.py
+Uses an installed PHP binary or the php:8-cli container.
+Run from the repository root: python ml/tests/test_parity.py
 """
 
 import json
@@ -36,22 +24,17 @@ CASES: list[tuple[str, str]] = [
     ("plain legitimate text",
      "Welcome to our online store. Browse our latest products and collections."),
 
-    # Punctuation becomes a space, so hyphenated words split into two tokens.
     ("hyphen splits", "Re-verify your e-mail address now"),
     ("url", "Click http://bit.ly/x9-Zq?ref=1 to confirm"),
     ("email address", "Contact support@firstbank-secure.com immediately"),
     ("currency and percent", "Transfer $1,500.00 now — 100% guaranteed"),
 
-    # Tokens of length 1 are dropped, so this should yield only "cd".
     ("single chars dropped", "a b c cd e"),
     ("digits kept", "code 4 42 verify 7"),
 
-    # The whole stop word list, which should reduce to nothing at all.
     ("all stop words", "the is and a an of to in it on for with as at by this that"),
 
-    # Non-breaking space: PHP's replace step runs under /u (so \s matches it and
-    # it survives), but the split step has no /u (so it is NOT a split point).
-    # The NBSP therefore stays inside the token. Web pages are full of &nbsp;.
+    # Both tokenizers split non-breaking and other Unicode whitespace.
     ("nbsp inside token", "verify account suspended"),
     ("nbsp run", "click  here now"),
     ("other unicode space", "verify account now"),
@@ -76,6 +59,10 @@ CASES: list[tuple[str, str]] = [
     ("mixed case", "VeRiFy YoUr AcCoUnT"),
     ("repeated spaces", "verify     account      now"),
     ("leading trailing space", "   verify account   "),
+    ("leading nbsp", "\u00a0verify account"),
+    ("trailing nbsp", "verify account\u00a0"),
+    ("leading thin space", "\u2009verify account"),
+    ("trailing thin space", "verify account\u2009"),
 ]
 
 

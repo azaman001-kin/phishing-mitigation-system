@@ -21,7 +21,9 @@ class TextPreprocessor
     {
         $text = mb_strtolower($text);
         $text = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $text);
-        $tokens = preg_split('/\s+/', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+        // Training cleaning normalizes Unicode whitespace. Browser innerText
+        // can retain NBSP, so split those boundaries at inference as well.
+        $tokens = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
 
         $tokens = array_values(array_filter(
             $tokens,

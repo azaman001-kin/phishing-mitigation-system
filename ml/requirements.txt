@@ -1,5 +1,8 @@
-# Build-time only. Nothing here runs in production — the deployed system is
-# pure PHP, reading the model.json this pipeline emits.
+# Training and evaluation dependencies; PHP performs runtime inference.
 scikit-learn>=1.5
 regex>=2024.0        # PHP's \p{L}/\p{N} classes; the stdlib `re` cannot do these
 numpy>=2.0
+pyarrow>=19.0       # Read downloaded PhreshPhish Parquet shards
+beautifulsoup4>=4.12 # Extract static page text without executing HTML
+tldextract>=5.1      # Offline public-suffix snapshot for domain-grouped splits
+lxml>=6.1           # Fast static HTML/DOM extraction; no network or JS execution

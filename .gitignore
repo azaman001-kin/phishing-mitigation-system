@@ -1,0 +1,6 @@
+phishing-mitigation-system/backend/data/known-phishing/
+phishing-mitigation-system/backend/training/model/improved.json
+phishing-mitigation-system/backend/training/model/context-*.json
+
+# Local discussion notes and historical documentation
+/local-notes/

@@ -1,14 +1,7 @@
 <?php
 /**
- * Parity harness, PHP side. Reads a JSON array of strings on stdin and writes
- * a JSON array of token arrays on stdout.
- *
- * This calls the real TextPreprocessor rather than a copy, so the harness keeps
- * telling the truth if that file ever changes. Nothing in backend/ is modified.
- *
- * The path is resolved against both repository layouts: the nested one still on
- * main, and the flattened one proposed in the structure PR. That keeps this
- * harness working whichever way that PR lands.
+ * Read JSON strings from stdin and return tokens from the PHP preprocessor.
+ * Support both nested and flattened backend layouts.
  */
 declare(strict_types=1);
 

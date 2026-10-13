@@ -3,3 +3,5 @@ __pycache__/
 corpus/raw/
 corpus/*.jsonl
 *.pyc
+data/
+.runtime/
