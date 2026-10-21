@@ -133,7 +133,14 @@ async function connect(url) {
     assert.equal(JSON.stringify(initial).includes('SECRET'), false);
     await evaluate('document.querySelector("form").action = location.href');
     await until(async () => (await context())?.external_forms === 0, 'structural-only rescan');
-    console.log('Chromium checks passed: MV3 warning before page load; unknown URL fallback; count-only DOM evidence and same-text form-action rescanning.');
+    const { targetId: leaveTarget } = await cdp.call('Target.createTarget', { url: 'about:blank' });
+    const { sessionId: leaveSession } = await cdp.call('Target.attachToTarget', { targetId: leaveTarget, flatten: true });
+    const inLeaveTab = async expression => (await cdp.call('Runtime.evaluate', { expression, returnByValue: true }, leaveSession)).result.value;
+    await cdp.call('Page.navigate', { url: known }, leaveSession);
+    await until(() => inLeaveTab("!!document.getElementById('pw-leave')"), 'leave button on warning');
+    await inLeaveTab("document.getElementById('pw-leave').click()");
+    await until(async () => !(await cdp.call('Target.getTargets')).targetInfos.some(t => t.targetId === leaveTarget), 'leave closes the tab');
+    console.log('Chromium checks passed: MV3 warning before page load; unknown URL fallback; count-only DOM evidence; same-text form-action rescanning; leave closes the tab.');
   } finally {
     cdp?.close();
     for (const child of children) {

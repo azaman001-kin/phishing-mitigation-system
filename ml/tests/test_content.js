@@ -19,7 +19,7 @@ function page() {
     addEventListener: (name, fn) => { events[name] = fn; },
   };
   const context = {
-    document, location: { href: 'https://first.invalid/', replace() {} }, history: { length: 1 },
+    document, location: { href: 'https://first.invalid/', replace(url) { this.replaced = url; } }, history: { length: 1 },
     chrome: { runtime: { lastError: null, sendMessage: (message, callback) => messages.push({ message, callback }) } },
     MutationObserver: class { constructor(fn) { observe = fn; } observe() {} },
     setInterval(fn) { interval = fn; },
@@ -77,7 +77,16 @@ p.messages[0].callback({ status: 'phishing', source: 'known_url' });
 assert.equal(p.elements.has('phishing-warning-overlay'), false); // Ignore old navigation verdict.
 p.messages[1].callback({ status: 'error' });
 assert.equal(p.messages[2].message.type, 'SCAN_PAGE'); // Full scan can recover from an early lookup outage.
-console.log('Content-script tests passed: URL first, DOM gating, early warning, content bypass, SPA navigation, stale rejection, outage retry, and continuous-mutation rescans.');
+p = page();
+p.messages[0].callback({ status: 'phishing', source: 'known_url', lookup: { providers: ['test-provider'] } });
+p.root();
+p.elements.get('pw-leave').click();
+assert.equal(p.messages[1].message.type, 'LEAVE_PAGE'); // The service worker closes the tab.
+assert.equal(p.context.location.replaced, undefined);
+p.context.chrome.runtime.lastError = { message: 'Extension context invalidated' };
+p.messages[1].callback(undefined);
+assert.equal(p.context.location.replaced, 'about:blank'); // Fallback when the tab cannot be closed.
+console.log('Content-script tests passed: URL first, DOM gating, early warning, content bypass, SPA navigation, stale rejection, outage retry, continuous-mutation rescans, and leave-page closing.');
 
 p = page();
 const node = (tag, props = {}) => ({ tagName: tag, closest: () => null, getAttribute: key => props[key] ?? null, ...props,

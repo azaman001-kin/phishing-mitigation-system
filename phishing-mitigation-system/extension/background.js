@@ -43,6 +43,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type !== 'LEAVE_PAGE' || !sender.tab || !Number.isInteger(sender.tab.id)) return;
+  // Close the warned tab; open a new tab first if it is the window's last one.
+  (async () => {
+    const tabs = await chrome.tabs.query({ windowId: sender.tab.windowId });
+    if (tabs.length === 1) await chrome.tabs.create({ windowId: sender.tab.windowId });
+    await chrome.tabs.remove(sender.tab.id);
+  })().catch((error) => { console.error('Closing the tab failed:', error); sendResponse({ closed: false }); });
+  return true;
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   pending.delete(tabId);
   chrome.storage.session.remove(scanKey(tabId));

@@ -112,7 +112,15 @@
       : 'This page has signs of phishing. Avoid entering your password or payment details.';
     const address = document.createElement('p'); address.className = 'pw-url'; address.textContent = url;
     const leave = document.createElement('button'); leave.id = 'pw-leave'; leave.textContent = 'Leave this page';
-    leave.addEventListener('click', () => { if (history.length > 1) history.back(); else location.replace('about:blank'); });
+    // Pages cannot close their own tab, so the service worker closes it; blank the page if that fails.
+    const blank = () => location.replace('about:blank');
+    leave.addEventListener('click', () => {
+      try {
+        chrome.runtime.sendMessage({ type: 'LEAVE_PAGE' }, (response) => {
+          if (chrome.runtime.lastError || response?.closed === false) blank();
+        });
+      } catch { blank(); }
+    });
     const proceed = document.createElement('button'); proceed.id = 'pw-proceed'; proceed.textContent = 'Proceed anyway';
     proceed.addEventListener('click', () => { dismissedUrl = url; overlay.remove(); });
     box.append(heading, message, address, leave, proceed); overlay.append(box);
