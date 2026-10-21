@@ -47,12 +47,15 @@ const checkUrl = (tabId, url) => new Promise(resolve => listeners.message({ type
   requests[0]({ ok: true, json: async () => ({ status: 'no_phishing_detected' }) });
   assert.equal((await old).status, 'superseded');
   assert.equal(storage['scan:1'].url, 'https://new.invalid');
-  listeners.updated(1, { status: 'loading' }); assert.equal(storage['scan:1'], undefined);
+  // A same-document 'loading' signal (client-side router update) must not erase a finished result.
+  listeners.updated?.(1, { status: 'loading' }); assert.equal(storage['scan:1'].status, 'phishing');
   listeners.removed(2); assert.equal(storage['scan:2'], undefined);
   const navigating = checkUrl(4, 'https://departed.invalid'); await tick();
-  listeners.updated(4, { status: 'loading' });
+  const arrived = checkUrl(4, 'https://arrived.invalid'); await tick();
+  requests[3]({ ok: true, json: async () => ({ status: 'pending' }) }); await arrived;
   requests[2]({ ok: true, json: async () => ({ status: 'phishing' }) });
   assert.equal((await navigating).status, 'superseded');
-  assert.equal(storage['scan:4'], undefined);
+  assert.equal(storage['scan:4'].url, 'https://arrived.invalid');
+  assert.equal(storage['scan:4'].status, 'pending');
   console.log('Extension worker tests passed: early URL-only requests, pending state, per-tab isolation, failures, and stale/navigation rejection.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

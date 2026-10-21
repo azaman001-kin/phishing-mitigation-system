@@ -47,9 +47,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   pending.delete(tabId);
   chrome.storage.session.remove(scanKey(tabId));
 });
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'loading') {
-    pending.delete(tabId);
-    chrome.storage.session.remove(scanKey(tabId));
-  }
-});
+// No tabs.onUpdated clearing: client-side routers report 'loading' without a new
+// document, which erased finished results. A new page's CHECK_URL supersedes the
+// old request, and the popup only shows a result whose URL matches the tab.
