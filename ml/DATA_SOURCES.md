@@ -78,6 +78,18 @@ metrics. Feed predictions and lookup misses are not treated as verified labels.
 The runtime rejects snapshots older than 48 hours. Refreshing feeds preserves
 original retrieval dates and does not replace the model.
 
+## User mistake reports
+
+Reports from the extension's "Report a mistake" controls are stored by the
+backend in `phishing-mitigation-system/backend/data/feedback/reports.jsonl`,
+with the text and structure counts the model scored, the verdict and the model
+hash. They are unverified claims from whoever used the extension and can
+contain personal page text. `ml/src/review_feedback.py` records each review in
+`ml/data/feedback/reviews.json` and exports only confirmed reports with
+captured evidence, as `source: user_feedback` rows. Such rows are never added
+to an existing frozen run, never used as evaluation data, and need language,
+duplicate and earlier-benchmark exclusion in the next run's preparation.
+
 ## Reproduction and artifact requirements
 
 Create a Python environment and install the dependencies from the repository root:

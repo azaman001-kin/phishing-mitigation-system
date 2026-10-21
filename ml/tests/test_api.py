@@ -13,8 +13,10 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+from runtime import php_command
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-php = ROOT / 'ml/.runtime/php-8.4.26/sapi/cli/php'
+php = php_command()
 backend = ROOT / 'phishing-mitigation-system/backend'
 parser = argparse.ArgumentParser()
 parser.add_argument('--model', type=pathlib.Path, default=backend / 'training/model/improved.json')
@@ -39,14 +41,16 @@ with tempfile.TemporaryDirectory(prefix='phishing-api-tests-') as tmp:
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
-    env = dict(os.environ, PHISHING_MODEL_PATH=str(model), PHISHING_LOOKUP_DIR=str(lookup))
+    feedback = pathlib.Path(tmp) / 'feedback/reports.jsonl'
+    env = dict(os.environ, PHISHING_MODEL_PATH=str(model), PHISHING_LOOKUP_DIR=str(lookup), PHISHING_FEEDBACK_PATH=str(feedback))
     with (pathlib.Path(tmp) / 'server.log').open('w') as log:
-        server = subprocess.Popen([str(php), '-S', f'127.0.0.1:{port}', '-t', str(backend)], env=env, stdout=log, stderr=log)
+        server = subprocess.Popen([*php, '-S', f'127.0.0.1:{port}', '-t', str(backend)], env=env, stdout=log, stderr=log)
         try:
             endpoint = f'http://127.0.0.1:{port}/api/classify.php'
-            def request(value=None, method='POST', raw=None):
+            reports = endpoint.replace('classify.php', 'report.php')
+            def request(value=None, method='POST', raw=None, url=None):
                 body = raw if raw is not None else json.dumps(value).encode() if value is not None else None
-                req = urllib.request.Request(endpoint, data=body, method=method, headers={'Content-Type': 'application/json'})
+                req = urllib.request.Request(url or endpoint, data=body, method=method, headers={'Content-Type': 'application/json'})
                 try: response = urllib.request.urlopen(req, timeout=10)
                 except urllib.error.HTTPError as error: response = error
                 with response:
@@ -88,14 +92,30 @@ with tempfile.TemporaryDirectory(prefix='phishing-api-tests-') as tmp:
             from page_features import COUNTS
             context = dict(version=1,**dict.fromkeys(COUNTS,0))
             payload = {'page_url':'https://unknown.invalid/','page_text':'verify account','page_context':context}
-            assert request(payload)[0] == 200
+            status, data = request(payload)
+            assert status == 200 and {'baseline', 'words', 'signals', 'towards_phishing', 'towards_legitimate'} <= data['explanation'].keys(), data
+            assert data['thresholds']['warning'] > data['thresholds']['clear']
+            report = {'page_url': 'https://unknown.invalid/', 'correction': 'legitimate', 'note': 'demo',
+                      'verdict': {'status': 'phishing', 'source': 'content_model', 'phishing_score': 0.9, 'algorithm': 'tfidf_context_logistic'},
+                      'page_text': 'verify account', 'page_context': context}
+            status, data = request(report, url=reports)
+            assert status == 200 and data['status'] == 'recorded', data
+            saved = [json.loads(line) for line in feedback.read_text().splitlines()]
+            assert len(saved) == 1 and saved[0]['id'] == data['id'] and saved[0]['page_text'] == 'verify account'
+            assert saved[0]['model_sha256'] == hashlib.sha256(model.read_bytes()).hexdigest()
+            for bad in [dict(report, correction='maybe'), dict(report, page_url='ftp://unknown.invalid/'),
+                        dict(report, verdict={'status': 'pending', 'source': 'content_model'}), dict(report, page_text='x' * 150001),
+                        dict(report, page_context=dict(context, inputs=-1)), dict(report, verdict=dict(report['verdict'], phishing_score=2))]:
+                assert request(bad, url=reports)[0] == 400
+            assert request(method='GET', url=reports)[0] == 405
+            assert len(feedback.read_text().splitlines()) == 1
             for bad in [dict(context,inputs=-1),dict(context,external_forms=1),dict(context,inputs=True),dict(context,inputs=10001),dict(context,password_value='secret')]:
                 assert request(dict(payload,page_context=bad))[0] == 400
             model.unlink()
             assert request({'mode': 'url', 'page_url': 'https://unknown.invalid/'})[1]['status'] == 'pending'
             assert request({'page_url': 'https://unknown.invalid/', 'page_text': 'test content'})[0] == 503
             assert request({'page_url': known, 'page_text': ''})[1]['source'] == 'known_url'
-            print('23 HTTP API checks passed: URL lookup, content parity, bounded context validation, fallback, missing model, and isolated logging.')
+            print('35 HTTP API checks passed: URL lookup, content parity, bounded context validation, explanations, mistake reports, fallback, missing model, and isolated logging.')
         finally:
             server.terminate()
             server.wait(timeout=10)

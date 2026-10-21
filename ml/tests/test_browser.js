@@ -1,5 +1,6 @@
-// Actual Chromium MV3 test. Uses only temporary profiles and localhost pages.
-// Requires Node 22+, Chromium, and the local PHP runtime; no npm dependencies.
+// Actual Chrome/Chromium MV3 test. Uses only temporary profiles and localhost pages.
+// Requires Node 22+, Google Chrome or Chromium, and PHP 8.1+; no npm dependencies.
+// Works on Linux, macOS and Windows; see runtime.js for PHISHING_PHP / PHISHING_TEST_BROWSER.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -8,6 +9,7 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
+const { phpCommand, browserPath, launchBrowser } = require('./runtime');
 const root = path.resolve(__dirname, '../..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -28,28 +30,6 @@ async function freePort() {
   return port;
 }
 
-async function connect(url) {
-  const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  let id = 0;
-  const waiting = new Map();
-  ws.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
-    if (message.id && waiting.has(message.id)) {
-      const { resolve, reject } = waiting.get(message.id); waiting.delete(message.id);
-      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
-    }
-  };
-  return {
-    call(method, params = {}, sessionId) {
-      return new Promise((resolve, reject) => {
-        const next = ++id; waiting.set(next, { resolve, reject });
-        ws.send(JSON.stringify({ id: next, method, params, ...(sessionId ? { sessionId } : {}) }));
-      });
-    }, close() { ws.close(); },
-  };
-}
-
 (async () => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'phishing-browser-'));
   const children = [];
@@ -62,6 +42,8 @@ async function connect(url) {
         res.write('<!doctype html><html><head><title>Controlled reported URL</title></head>');
         // Keep DOMContentLoaded pending until the early warning is observed.
         releaseBody = () => { if (!res.destroyed) res.end('<body>Page content arrives later</body></html>'); };
+      } else if (req.url === '/wallet') {
+        res.end('<!doctype html><html><body><h1>MetaMask Wallet Security Alert</h1><p>Your wallet has been temporarily locked due to suspicious activity. Verify your account now by entering your secret recovery phrase and wallet password.</p><form action="http://collect.localhost:1/submit"><input name="phrase"><input type="password"><input type="hidden" value="x"><button>Verify and unlock wallet</button></form></body></html>');
       } else res.end('<!doctype html><html><body>Welcome to our online store. Browse products and compare prices.<form action="http://127.0.0.1:1/auth"><input type="password" value="BROWSER_TEST_SECRET"><input type="hidden" value="HIDDEN_SECRET"></form></body></html>');
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -78,8 +60,9 @@ async function connect(url) {
       shards[shard] = crypto.createHash('sha256').update(value).digest('hex');
     }
     await fs.writeFile(path.join(lookup, 'metadata.json'), JSON.stringify({ snapshot_at: new Date().toISOString(), shards }));
-    const api = spawn(path.join(root, 'ml/.runtime/php-8.4.26/sapi/cli/php'), ['-S', `127.0.0.1:${apiPort}`, '-t', path.join(root, 'phishing-mitigation-system/backend')], {
-      env: { ...process.env, PHISHING_LOOKUP_DIR: lookup,
+    const [php, ...phpFlags] = phpCommand();
+    const api = spawn(php, [...phpFlags, '-S', `127.0.0.1:${apiPort}`, '-t', path.join(root, 'phishing-mitigation-system/backend')], {
+      env: { ...process.env, PHISHING_LOOKUP_DIR: lookup, PHISHING_FEEDBACK_PATH: path.join(tmp, 'feedback', 'reports.jsonl'),
         ...(process.env.PHISHING_TEST_MODEL ? { PHISHING_MODEL_PATH: process.env.PHISHING_TEST_MODEL } : {}) }, stdio: ['ignore', 'ignore', 'pipe'],
     });
     children.push(api); api.stderr.on('data', () => {});
@@ -88,13 +71,9 @@ async function connect(url) {
     await fs.cp(path.join(root, 'phishing-mitigation-system/extension'), extension, { recursive: true });
     const worker = await fs.readFile(path.join(extension, 'background.js'), 'utf8');
     await fs.writeFile(path.join(extension, 'background.js'), worker.replace('http://127.0.0.1:8088/api/classify.php', `http://127.0.0.1:${apiPort}/api/classify.php`) + '\nchrome.runtime.onMessage.addListener(message => { if (message.type === "SCAN_PAGE") chrome.storage.session.set({ browser_test_context: message.pageContext }); });');
-    const profile = path.join(tmp, 'profile');
-    const chromium = spawn('/usr/bin/chromium', ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    children.push(chromium); let browserLog = '';
-    chromium.stderr.on('data', chunk => { browserLog = (browserLog + chunk.toString()).slice(-8000); });
-    const active = await until(async () => { try { return await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8'); } catch { if (chromium.exitCode !== null) throw new Error(browserLog); return false; } }, 'Chromium debugging port');
-    const [port, endpoint] = active.trim().split('\n');
-    cdp = await connect(`ws://127.0.0.1:${port}${endpoint}`);
+    cdp = launchBrowser(path.join(tmp, 'profile'));
+    children.push(cdp.child);
+    const extensionId = await cdp.loadExtension(extension);
     const { targetId } = await cdp.call('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await cdp.call('Target.attachToTarget', { targetId, flatten: true });
     await cdp.call('Runtime.enable', {}, sessionId);
@@ -112,7 +91,7 @@ async function connect(url) {
     await cdp.call('Page.navigate', { url: `${base}/unknown` }, sessionId);
     const background = await until(async () => {
       const { targetInfos } = await cdp.call('Target.getTargets');
-      return targetInfos.find(t => t.type === 'service_worker' && t.url.endsWith('/background.js'));
+      return targetInfos.find(t => t.type === 'service_worker' && t.url === `chrome-extension://${extensionId}/background.js`);
     }, 'extension worker');
     const { sessionId: workerSession } = await cdp.call('Target.attachToTarget', { targetId: background.targetId, flatten: true });
     const scan = await until(async () => {
@@ -138,9 +117,37 @@ async function connect(url) {
     const inLeaveTab = async expression => (await cdp.call('Runtime.evaluate', { expression, returnByValue: true }, leaveSession)).result.value;
     await cdp.call('Page.navigate', { url: known }, leaveSession);
     await until(() => inLeaveTab("!!document.getElementById('pw-leave')"), 'leave button on warning');
+    await inLeaveTab("document.getElementById('pw-why').click()");
+    assert.match(await inLeaveTab("document.getElementById('pw-details').innerText"), /browser-test-provider/);
+    await inLeaveTab("document.getElementById('pw-report').click(); document.getElementById('pw-report-send').click()");
+    await until(() => inLeaveTab("/saved for review/.test(document.getElementById('pw-report-box').innerText)"), 'report confirmation');
+    const reports = (await fs.readFile(path.join(tmp, 'feedback', 'reports.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].page_url, known);
+    assert.equal(reports[0].correction, 'legitimate');
+    assert.equal(reports[0].verdict.source, 'known_url');
     await inLeaveTab("document.getElementById('pw-leave').click()");
     await until(async () => !(await cdp.call('Target.getTargets')).targetInfos.some(t => t.targetId === leaveTarget), 'leave closes the tab');
-    console.log('Chromium checks passed: MV3 warning before page load; unknown URL fallback; count-only DOM evidence; same-text form-action rescanning; leave closes the tab.');
+    const { targetId: walletTarget } = await cdp.call('Target.createTarget', { url: 'about:blank' });
+    const { sessionId: walletSession } = await cdp.call('Target.attachToTarget', { targetId: walletTarget, flatten: true });
+    const inWallet = async expression => (await cdp.call('Runtime.evaluate', { expression, returnByValue: true }, walletSession)).result.value;
+    // A separate site: the earlier report remembered a decision for the base origin.
+    const wallet = `http://wallet.localhost:${server.address().port}/wallet`;
+    await cdp.call('Page.navigate', { url: wallet }, walletSession);
+    await until(() => inWallet("!!document.getElementById('pw-report')"), 'content-model warning on phishing-like page');
+    await inWallet("document.getElementById('pw-report').click(); document.getElementById('pw-report-send').click()");
+    await until(async () => !(await inWallet("!!document.getElementById('phishing-warning-overlay')")), '"actually safe" removes the warning');
+    await cdp.call('Page.reload', {}, walletSession);
+    const remembered = await until(async () => {
+      const result = await cdp.call('Runtime.evaluate', {
+        expression: `(async () => Object.values(await chrome.storage.session.get(null)).find(s => s.url === ${JSON.stringify(wallet)} && s.status === 'user_safe'))()`,
+        returnByValue: true, awaitPromise: true,
+      }, workerSession);
+      return result.result.value;
+    }, 'remembered decision after reload');
+    assert.equal(remembered.model.status, 'phishing'); // The model's own verdict is still recorded.
+    assert.equal(await inWallet("!!document.getElementById('phishing-warning-overlay')"), false);
+    console.log(`${path.basename(browserPath())} checks passed: MV3 warning before page load; unknown URL fallback; count-only DOM evidence; same-text form-action rescanning; why panel; mistake report saved; leave closes the tab; remembered "safe" decision survives reload.`);
   } finally {
     cdp?.close();
     for (const child of children) {

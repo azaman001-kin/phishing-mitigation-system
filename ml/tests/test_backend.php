@@ -4,6 +4,7 @@ require __DIR__ . '/../../phishing-mitigation-system/backend/src/TextPreprocesso
 require __DIR__ . '/../../phishing-mitigation-system/backend/src/PhishingClassifier.php';
 require __DIR__ . '/../../phishing-mitigation-system/backend/src/KnownPhishingLookup.php';
 require __DIR__ . '/../../phishing-mitigation-system/backend/src/ScanService.php';
+require __DIR__ . '/../../phishing-mitigation-system/backend/src/FeedbackLog.php';
 function check(bool $condition, string $description): void {
     if (!$condition) throw new RuntimeException($description);
     echo "PASS: $description\n";
@@ -38,6 +39,17 @@ try {
     check($service->scan('https://unknown.invalid/', 'welcome products')['status'] === 'no_phishing_detected', 'low content score');
     check($service->scan('https://unknown.invalid/', 'account welcome')['status'] === 'inconclusive', 'uncertain content abstains');
     check($service->scan('https://unknown.invalid/', 'verify')['status'] === 'inconclusive', 'insufficient evidence abstains');
+    $explained = $service->scan('https://unknown.invalid/', 'verify account welcome');
+    $e = $explained['explanation'];
+    $logit = log($explained['phishing_score'] / (1 - $explained['phishing_score']));
+    check(abs($e['baseline'] + $e['words'] + $e['signals'] - $logit) < 1e-9, 'explanation adds up exactly to the score');
+    check(array_column($e['towards_phishing'], 'label') === ['“verify”', '“account”'] && array_column($e['towards_legitimate'], 'name') === ['welcome'], 'explanation ranks evidence by direction');
+    check(!isset($service->scan($url, '')['explanation']), 'known-URL verdicts carry no content explanation');
+    $log = new \App\FeedbackLog("$directory/feedback/reports.jsonl");
+    $first = $log->append(['page_url' => 'https://a.invalid/', 'correction' => 'legitimate', 'page_text' => "naïve\ntext"]);
+    $second = $log->append(['page_url' => 'https://b.invalid/', 'correction' => 'phishing']);
+    $lines = array_map(fn($l) => json_decode($l, true, 512, JSON_THROW_ON_ERROR), file("$directory/feedback/reports.jsonl", FILE_IGNORE_NEW_LINES));
+    check(count($lines) === 2 && $lines[0]['id'] === $first && $lines[1]['id'] === $second && $lines[0]['page_text'] === "naïve\ntext", 'feedback log appends one JSON report per line');
     $metadata['snapshot_at'] = '2000-01-01T00:00:00Z';
     file_put_contents("$directory/metadata.json", json_encode($metadata));
     check($service->scan($url, 'welcome products')['lookup']['status'] === 'stale', 'stale feed falls back to content');
@@ -46,6 +58,8 @@ try {
     file_put_contents($directory . '/' . substr($hash, 0, 2) . '.json', '{}');
     check($lookup->lookup($url)['status'] === 'unavailable', 'corrupt shard cannot silently clear URL');
 } finally {
+    foreach (glob("$directory/feedback/*") as $file) unlink($file);
+    if (is_dir("$directory/feedback")) rmdir("$directory/feedback");
     foreach (glob("$directory/*") as $file) unlink($file);
     rmdir($directory);
 }

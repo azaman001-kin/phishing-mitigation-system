@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'ml/src'))
 from page_features import COUNTS, NAMES, extract_page, features, valid_context
+from runtime import php_command
 
 class FeaturesTest(unittest.TestCase):
     def test_destinations_and_base(self):
@@ -31,7 +32,7 @@ class FeaturesTest(unittest.TestCase):
         urls=['https://login-123.xn--example.invalid/a/verify?q=secure%20account', 'http://user:pass@192.0.2.1:8080//auth/', 'https://[2001:db8::1]/signin', 'https://CAFÉ.invalid/登入?é=1','https://example.invalid/0//login#verify','www.example.invalid/auth']
         rows=[{'url':u,'context':ctx} for u in urls for ctx in [c,None]]
         code='require $argv[1]; $rows=json_decode(stream_get_contents(STDIN),true); echo json_encode(array_map(fn($r)=>\\App\\PageFeatures::values($r["url"],$r["context"]),$rows));'
-        result=subprocess.run([str(ROOT/'ml/.runtime/php-8.4.26/sapi/cli/php'),'-r',code,str(ROOT/'phishing-mitigation-system/backend/src/PageFeatures.php')],input=json.dumps(rows),text=True,capture_output=True,check=True)
+        result=subprocess.run([*php_command(),'-r',code,str(ROOT/'phishing-mitigation-system/backend/src/PageFeatures.php')],input=json.dumps(rows),text=True,capture_output=True,check=True)
         for row,got in zip(rows,json.loads(result.stdout)):
             want=features(row['url'],row['context'])
             self.assertEqual(len(got),28)
@@ -43,7 +44,7 @@ class FeaturesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'model.json'; path.write_text(json.dumps(model))
             rows=[{'text':'verify account','url':'https://shop.invalid/','page_context':c} for c in [None,dict(version=1,**dict.fromkeys(COUNTS,0))]]
-            result=subprocess.run([str(ROOT/'ml/.runtime/php-8.4.26/sapi/cli/php'),str(ROOT/'ml/tests/php_predict.php'),str(path)],input=json.dumps(rows),text=True,capture_output=True,check=True)
+            result=subprocess.run([*php_command(),str(ROOT/'ml/tests/php_predict.php'),str(path)],input=json.dumps(rows),text=True,capture_output=True,check=True)
             got=json.loads(result.stdout)
             self.assertTrue(got[0]['prediction']['insufficient_evidence']); self.assertFalse(got[1]['prediction']['insufficient_evidence'])
 

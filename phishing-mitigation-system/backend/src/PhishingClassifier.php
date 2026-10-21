@@ -87,26 +87,57 @@ class PhishingClassifier
             $bigram = $tokens[$i - 1] . ' ' . $tokens[$i];
             $counts[$bigram] = ($counts[$bigram] ?? 0) + 1;
         }
-        $norm = 0.0; $weighted = 0.0; $known = 0;
+        $norm = 0.0; $weighted = 0.0; $known = 0; $wordTerms = [];
         foreach ($counts as $feature => $count) {
             if (!isset($this->model['features'][$feature])) continue;
             [$idf, $weight] = $this->model['features'][$feature];
             $value = (1 + log($count)) * $idf;
             $norm += $value * $value;
             $weighted += $value * $weight;
+            $wordTerms[$feature] = $value * $weight;
             $known++;
         }
         $score = $this->model['intercept'] + ($norm > 0 ? $weighted / sqrt($norm) : 0);
-        $contextMissing = false;
+        $contextMissing = false; $signalTerms = [];
         if ($this->model['algorithm'] === 'tfidf_context_logistic') {
             $contextMissing = !PageFeatures::valid($context) || !preg_match('/^https?:\/\//i', $url);
-            foreach (PageFeatures::values($url, $context) as $i => $value) $score += $value * $this->model['context_weights'][$i];
+            foreach (PageFeatures::values($url, $context) as $i => $value) {
+                $score += $value * $this->model['context_weights'][$i];
+                $signalTerms[PageFeatures::NAMES[$i]] = $value * $this->model['context_weights'][$i];
+            }
         }
         $prob = $score >= 0 ? 1 / (1 + exp(-$score)) : exp($score) / (1 + exp($score));
         return ['label' => $prob >= 0.5 ? 'phishing' : 'legitimate', 'confidence' => max($prob, 1 - $prob),
             'phishing_score' => $prob, 'known_features' => $known,
             'insufficient_evidence' => $contextMissing || $known < ($this->model['minimum_known_features'] ?? 2),
             'warning_threshold' => $this->model['warning_threshold'], 'clear_threshold' => $this->model['clear_threshold'],
-            'algorithm' => $this->model['algorithm']];
+            'algorithm' => $this->model['algorithm'],
+            'explanation' => $this->explain($wordTerms, $norm, $signalTerms, $context)];
+    }
+
+    /**
+     * Exact log-odds contributions: baseline + words + signals equals the logit of the score.
+     * The constant "structure available" term belongs to the baseline, not to the page.
+     */
+    private function explain(array $wordTerms, float $norm, array $signalTerms, ?array $context): array
+    {
+        $length = $norm > 0 ? sqrt($norm) : 1.0;
+        $baseline = (float) $this->model['intercept'] + ($signalTerms['context_available'] ?? 0.0);
+        unset($signalTerms['context_available']);
+        $items = [];
+        foreach ($wordTerms as $feature => $term) {
+            $items[] = ['kind' => 'word', 'name' => (string) $feature, 'label' => "“{$feature}”", 'contribution' => $term / $length];
+        }
+        foreach ($signalTerms as $name => $term) {
+            if ($term != 0.0) $items[] = ['kind' => 'signal', 'name' => $name, 'label' => PageFeatures::label($name, $context), 'contribution' => $term];
+        }
+        $up = array_values(array_filter($items, fn($i) => $i['contribution'] > 0));
+        $down = array_values(array_filter($items, fn($i) => $i['contribution'] < 0));
+        usort($up, fn($a, $b) => $b['contribution'] <=> $a['contribution']);
+        usort($down, fn($a, $b) => $a['contribution'] <=> $b['contribution']);
+        return ['baseline' => $baseline, 'known_words' => count($wordTerms),
+            'words' => array_sum(array_map(fn($t) => $t / $length, $wordTerms)),
+            'signals' => array_sum($signalTerms),
+            'towards_phishing' => array_slice($up, 0, 6), 'towards_legitimate' => array_slice($down, 0, 6)];
     }
 }

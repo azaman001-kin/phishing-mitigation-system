@@ -10,6 +10,7 @@
   let pageReady = document.readyState !== 'loading';
   let pendingWarning = null;
   let retryDelay = 3000;
+  let evidence = null; // Exactly what the model last saw, for mistake reports.
 
   function checkUrl() {
     clearTimeout(timer);
@@ -18,7 +19,7 @@
     if (!/^https?:\/\//i.test(pageUrl)) return;
     document.getElementById('phishing-warning-overlay')?.remove();
     dismissedUrl = null; pendingWarning = null;
-    lastUrl = pageUrl; lastText = null; lastContext = null; lastSent = 0; urlResult = null; retryDelay = 3000;
+    lastUrl = pageUrl; lastText = null; lastContext = null; lastSent = 0; urlResult = null; retryDelay = 3000; evidence = null;
     const requestId = ++sequence;
     // Runs at document_start: no DOM text, model, or page-load wait is needed.
     chrome.runtime.sendMessage({ type: 'CHECK_URL', pageUrl }, (response) => {
@@ -51,6 +52,7 @@
     const contextKey = JSON.stringify(pageContext);
     if (pageText === lastText && pageUrl === lastUrl && contextKey === lastContext) return;
     lastText = pageText; lastContext = contextKey; lastUrl = pageUrl; lastSent = Date.now();
+    evidence = { pageUrl, pageText, pageContext };
     const requestId = ++sequence;
     chrome.runtime.sendMessage({ type: 'SCAN_PAGE', pageText, pageUrl, pageContext }, (response) => {
       if (requestId !== sequence || location.href !== pageUrl) return;
@@ -109,7 +111,9 @@
     const message = document.createElement('p');
     message.textContent = result.source === 'known_url'
       ? `This URL was reported as phishing by ${(result.lookup?.providers || []).join(', ')}.`
-      : 'This page has signs of phishing. Avoid entering your password or payment details.';
+      : result.source === 'user_decision'
+        ? 'You reported this site as phishing. Avoid entering your password or payment details.'
+        : 'This page has signs of phishing. Avoid entering your password or payment details.';
     const address = document.createElement('p'); address.className = 'pw-url'; address.textContent = url;
     const leave = document.createElement('button'); leave.id = 'pw-leave'; leave.textContent = 'Leave this page';
     // Pages cannot close their own tab, so the service worker closes it; blank the page if that fails.
@@ -123,9 +127,58 @@
     });
     const proceed = document.createElement('button'); proceed.id = 'pw-proceed'; proceed.textContent = 'Proceed anyway';
     proceed.addEventListener('click', () => { dismissedUrl = url; overlay.remove(); });
-    box.append(heading, message, address, leave, proceed); overlay.append(box);
+    const why = document.createElement('button'); why.id = 'pw-why'; why.textContent = 'Why?';
+    const details = document.createElement('div'); details.id = 'pw-details'; details.hidden = true;
+    globalThis.phishingExplain.render(document, details, result);
+    why.addEventListener('click', () => { details.hidden = !details.hidden; });
+    const report = document.createElement('button'); report.id = 'pw-report'; report.textContent = 'Report a mistake';
+    const reportBox = document.createElement('div'); reportBox.id = 'pw-report-box'; reportBox.hidden = true;
+    const consent = document.createElement('p'); consent.className = 'pw-meta';
+    consent.textContent = 'Think this site is safe? Reporting saves its address, visible text and page-structure counts to your backend for review.';
+    const send = document.createElement('button'); send.id = 'pw-report-send'; send.textContent = 'Report: this site is safe';
+    const sent = document.createElement('p'); sent.className = 'pw-meta';
+    report.addEventListener('click', () => { reportBox.hidden = false; });
+    send.addEventListener('click', () => {
+      send.disabled = true; sent.textContent = 'Sending…';
+      chrome.runtime.sendMessage({ type: 'REPORT_MISTAKE', correction: 'legitimate' }, (response) => {
+        const saved = !chrome.runtime.lastError && response?.status === 'recorded';
+        // A safe decision removes this overlay; a reported-phishing URL keeps it.
+        sent.textContent = !saved ? 'Could not save the report. Is the backend running?'
+          : response.applied === 'phishing' ? 'Report saved for review. This exact address is on a reported-phishing list, so the warning stays.'
+            : 'Report saved for review.';
+        send.disabled = saved;
+      });
+    });
+    reportBox.append(consent, send, sent);
+    const actions = document.createElement('div'); actions.className = 'pw-actions';
+    actions.append(leave, proceed);
+    const extra = document.createElement('div'); extra.className = 'pw-actions';
+    // Your own "phishing" decision is undone from the popup, not reported again.
+    if (result.source === 'user_decision') extra.append(why); else extra.append(why, report);
+    box.append(heading, message, address, actions, extra, details, reportBox); overlay.append(box);
     document.documentElement.appendChild(overlay);
   }
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message.type !== 'APPLY_DECISION' || message.result?.url !== location.href) return;
+    const result = message.result;
+    if (result.source === 'user_decision') {
+      document.getElementById('phishing-warning-overlay')?.remove();
+      dismissedUrl = null; pendingWarning = { result, url: location.href };
+      renderPendingWarning();
+    } else if (result.status !== 'phishing') {
+      document.getElementById('phishing-warning-overlay')?.remove();
+      pendingWarning = null;
+    }
+  });
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type !== 'GET_PAGE_EVIDENCE') return;
+    // Known-URL verdicts never sent text, so collect it now; counts only, never field values.
+    sendResponse(evidence?.pageUrl === location.href ? evidence : {
+      pageUrl: location.href,
+      pageText: document.body ? document.body.innerText.slice(0, 150000) : '',
+      pageContext: collectPageContext(),
+    });
+  });
   new MutationObserver(() => {
     renderPendingWarning();
     // Keep the first scheduled scan: continuous updates must not postpone it

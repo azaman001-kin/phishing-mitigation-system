@@ -9,6 +9,7 @@ import argparse
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'ml/src'))
 from preprocess import preprocess
+from runtime import php_command
 
 data = ROOT / 'ml/data'
 parser = argparse.ArgumentParser()
@@ -20,14 +21,14 @@ split = 'benchmark' if args.benchmark else 'validation'
 rows_path = run / 'benchmark_rows.jsonl' if args.benchmark else (data / 'cleaned/validation.jsonl' if run == (data / 'improved').resolve() else run / 'validation.jsonl')
 rows = [json.loads(line) for line in rows_path.open()]
 expected = [json.loads(line) for line in (run / f'{split}_predictions.jsonl').open()]
-php = ROOT / 'ml/.runtime/php-8.4.26/sapi/cli/php'
+php = php_command()
 model = run / 'model.json'
 actual = []
 batch = []
 characters = 0
 
 def predict_batch(texts):
-    proc = subprocess.run([str(php), '-d', 'display_errors=stderr', str(ROOT / 'ml/tests/php_predict.php'), str(model)],
+    proc = subprocess.run([*php, '-d', 'display_errors=stderr', str(ROOT / 'ml/tests/php_predict.php'), str(model)],
                           input=json.dumps(texts), text=True, capture_output=True)
     if proc.returncode:
         raise RuntimeError(f'PHP parity runner failed: {proc.stderr[-2000:]}')

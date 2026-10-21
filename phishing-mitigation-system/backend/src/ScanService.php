@@ -32,6 +32,8 @@ class ScanService
         else { $status = 'inconclusive'; $reason = 'uncertain_content'; }
         return ['status' => $status, 'label' => $status === 'inconclusive' ? 'inconclusive' : ($status === 'phishing' ? 'phishing' : 'legitimate'),
             'source' => 'content_model', 'reason' => $reason, 'confidence' => $result['confidence'],
-            'phishing_score' => $score, 'algorithm' => $result['algorithm'], 'lookup' => $lookup];
+            'phishing_score' => $score, 'algorithm' => $result['algorithm'], 'lookup' => $lookup,
+            'thresholds' => ['warning' => $result['warning_threshold'], 'clear' => $result['clear_threshold']],
+            'explanation' => $result['explanation'] ?? null];
     }
 }

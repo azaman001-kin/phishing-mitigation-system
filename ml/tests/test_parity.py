@@ -7,7 +7,6 @@ Run from the repository root: python ml/tests/test_parity.py
 
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -15,6 +14,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "ml" / "src"))
 
 from preprocess import preprocess  # noqa: E402
+from runtime import find_php  # noqa: E402
 
 PHP_SCRIPT = REPO / "ml" / "tests" / "php_tokenize.php"
 
@@ -68,8 +68,9 @@ CASES: list[tuple[str, str]] = [
 
 def run_php(inputs: list[str]) -> list[list[str]]:
     payload = json.dumps(inputs)
-    if shutil.which("php"):
-        cmd = ["php", str(PHP_SCRIPT)]
+    php = find_php()
+    if php:
+        cmd = [*php, str(PHP_SCRIPT)]
         runner = "local php"
     else:
         cmd = [
