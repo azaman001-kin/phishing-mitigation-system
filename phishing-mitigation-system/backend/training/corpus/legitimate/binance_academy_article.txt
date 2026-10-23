@@ -1,0 +1,1 @@
+Binance Academy: Blockchain and Cryptocurrency Education. What is Public-Key Cryptography? Asymmetric cryptography uses pairs of keys: public keys which may be disseminated widely, and private keys which are known only to the owner. Never share your private keys or seed phrases with any third-party website.

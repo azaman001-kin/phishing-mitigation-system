@@ -1,33 +1,330 @@
+/**
+ * AI-Powered Real-Time Phishing Mitigation System
+ * Content Script (Manifest V3)
+ *
+ * Implements ContentScript from Chapter 3 (Figure 3.2, 3.3).
+ * Fully supports:
+ * - Dynamic Single Page Applications (SPA) & client-side route changes
+ * - Automatic re-scanning on page navigation (e.g. unn.portal -> unn.portal/login)
+ * - MutationObserver for dynamically injected login forms & deferred DOM elements
+ * - On-demand scan triggers from BackgroundWorker and Popup UI
+ */
 (function () {
-  const pageText = document.body ? document.body.innerText : '';
-  const pageUrl = window.location.href;
+  'use strict';
 
-  chrome.runtime.sendMessage({ type: 'SCAN_PAGE', pageText, pageUrl }, (response) => {
-    if (response && response.status === 'phishing') {
-      displayWarning(response, pageUrl);
-    }
-  });
-
-  function displayWarning(result, url) {
-    if (document.getElementById('phishing-warning-overlay')) return;
-
-    const overlay = document.createElement('div');
-    overlay.id = 'phishing-warning-overlay';
-    overlay.innerHTML = [
-      '<div class="pw-box">',
-      '<h1>Phishing Warning</h1>',
-      '<p>This page shows strong signs of a phishing attempt.</p>',
-      '<p>Confidence: ' + (result.confidence * 100).toFixed(1) + '%</p>',
-      '<p class="pw-url"></p>',
-      '<button id="pw-leave">Leave this page</button>',
-      '<button id="pw-proceed">Proceed anyway</button>',
-      '</div>',
-    ].join('');
-
-    document.documentElement.appendChild(overlay);
-    overlay.querySelector('.pw-url').textContent = url;
-
-    document.getElementById('pw-leave').addEventListener('click', () => history.back());
-    document.getElementById('pw-proceed').addEventListener('click', () => overlay.remove());
+  // Prevent duplicate execution if content script is injected multiple times
+  if (window.__phishingMitigationShieldInjected) {
+    return;
   }
+  window.__phishingMitigationShieldInjected = true;
+
+  class ContentScript {
+    constructor() {
+      this.currentUrl = window.location.href;
+      this.lastScannedUrl = '';
+      this.lastScannedText = '';
+      this.scanInProgress = false;
+      this.mutationTimeout = null;
+    }
+
+    /**
+     * Reads all visible text from the page DOM using document.body.innerText.
+     */
+    extractText() {
+      if (!document.body) {
+        return '';
+      }
+      return (document.body.innerText || '').trim();
+    }
+
+    /**
+     * Passes the extracted text to the BackgroundWorker via chrome.runtime.sendMessage()
+     */
+    sendToBackend(text, url, callback) {
+      if (this.scanInProgress) {
+        if (callback) callback({ status: 'in_progress' });
+        return;
+      }
+      this.scanInProgress = true;
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'SCAN_PAGE',
+          pageText: text,
+          pageUrl: url,
+        },
+        (response) => {
+          this.scanInProgress = false;
+
+          if (chrome.runtime.lastError) {
+            console.warn('[PhishingMitigation] Scan notice:', chrome.runtime.lastError.message);
+            if (callback) callback(null);
+            return;
+          }
+          if (!response) {
+            if (callback) callback(null);
+            return;
+          }
+
+          if (response.status === 'phishing') {
+            this.displayWarning(response, url);
+          } else if (response.status === 'safe') {
+            this.displaySafe(response);
+          } else if (response.status === 'inconclusive') {
+            this.removeOverlay();
+            console.log('[PhishingMitigation] Page scan inconclusive (<20 tokens). Proceeding silently.');
+          }
+
+          if (callback) callback(response);
+        }
+      );
+    }
+
+    /**
+     * Performs a page scan if content or URL has changed (or if forced).
+     */
+    executeScan(force = false, callback = null) {
+      const activeUrl = window.location.href;
+      const text = this.extractText();
+
+      // Skip duplicate scan if URL and content haven't changed, unless forced
+      if (!force && activeUrl === this.lastScannedUrl && text === this.lastScannedText) {
+        if (callback) callback({ status: 'cached', url: activeUrl });
+        return;
+      }
+
+      this.lastScannedUrl = activeUrl;
+      this.lastScannedText = text;
+      this.currentUrl = activeUrl;
+
+      this.sendToBackend(text, activeUrl, callback);
+    }
+
+    /**
+     * Removes the warning overlay if present (e.g. user navigated to safe page)
+     */
+    removeOverlay() {
+      const existing = document.getElementById('phishing-warning-overlay');
+      if (existing) {
+        existing.classList.add('pw-dismissed');
+        setTimeout(() => existing.remove(), 250);
+      }
+    }
+
+    /**
+     * Injects or updates a full-page warning overlay into the DOM
+     */
+    displayWarning(result, suspectUrl) {
+      const confidencePct = ((result.confidence || 0) * 100).toFixed(1);
+      const targetUrl = suspectUrl || window.location.href;
+
+      let overlay = document.getElementById('phishing-warning-overlay');
+
+      if (overlay) {
+        // Update existing overlay with new verdict info
+        const confEl = overlay.querySelector('.pw-confidence');
+        if (confEl) confEl.textContent = `${confidencePct}%`;
+        const urlEl = overlay.querySelector('.pw-url-text');
+        if (urlEl) urlEl.textContent = targetUrl;
+        overlay.classList.remove('pw-dismissed');
+        return;
+      }
+
+      overlay = document.createElement('div');
+      overlay.id = 'phishing-warning-overlay';
+      overlay.innerHTML = `
+        <div class="pw-card">
+          <div class="pw-icon-badge">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+          </div>
+          <div class="pw-title">Deceptive Website Blocked</div>
+          <div class="pw-subtitle">Real-time Bayesian content inspection detected deceptive patterns, urgency coercion, or credential-harvesting indicators on this page.</div>
+
+          <div class="pw-metrics">
+            <div class="pw-metric-item">
+              <span class="pw-metric-label">Threat Classification</span>
+              <span class="pw-metric-value pw-danger">Phishing Detected</span>
+            </div>
+            <div class="pw-metric-item">
+              <span class="pw-metric-label">Confidence Score</span>
+              <span class="pw-metric-value pw-confidence">${confidencePct}%</span>
+            </div>
+          </div>
+
+          <div class="pw-url-box">
+            <span class="pw-url-label">Suspect URL:</span>
+            <span class="pw-url-text">${targetUrl}</span>
+          </div>
+
+          <div class="pw-actions">
+            <button id="pw-leave-btn" class="pw-btn pw-btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+              Leave This Page (Recommended)
+            </button>
+            <button id="pw-proceed-btn" class="pw-btn pw-btn-secondary">
+              Proceed Anyway (Unsafe)
+            </button>
+          </div>
+
+          <div class="pw-footer">
+            Protected by Phishing Mitigation Shield — Department of Computer Science, University of Nigeria, Nsukka
+          </div>
+        </div>
+      `;
+
+      document.documentElement.appendChild(overlay);
+
+      document.getElementById('pw-leave-btn')?.addEventListener('click', () => {
+        if (window.history.length > 1) {
+          window.history.back();
+        } else {
+          window.location.href = 'about:blank';
+        }
+      });
+
+      document.getElementById('pw-proceed-btn')?.addEventListener('click', () => {
+        this.removeOverlay();
+      });
+    }
+
+    /**
+     * Updates UI / emits confirmation when page is legitimate.
+     */
+    displaySafe(result) {
+      this.removeOverlay();
+      console.log('[PhishingMitigation] Page verified as legitimate. Confidence: ' + ((result.confidence || 0) * 100).toFixed(1) + '%');
+    }
+
+    /**
+     * Listens for SPA navigation (HTML5 History API) and URL changes
+     */
+    setupSpaAndUrlListeners() {
+      const notifyUrlChange = () => {
+        if (window.location.href !== this.lastScannedUrl) {
+          this.executeScan(false);
+        }
+      };
+
+      // Wrap history.pushState
+      const originalPushState = history.pushState;
+      if (typeof originalPushState === 'function') {
+        history.pushState = function () {
+          originalPushState.apply(this, arguments);
+          window.dispatchEvent(new Event('phishing_shield_locationchange'));
+        };
+      }
+
+      // Wrap history.replaceState
+      const originalReplaceState = history.replaceState;
+      if (typeof originalReplaceState === 'function') {
+        history.replaceState = function () {
+          originalReplaceState.apply(this, arguments);
+          window.dispatchEvent(new Event('phishing_shield_locationchange'));
+        };
+      }
+
+      window.addEventListener('popstate', notifyUrlChange);
+      window.addEventListener('hashchange', notifyUrlChange);
+      window.addEventListener('phishing_shield_locationchange', () => {
+        setTimeout(notifyUrlChange, 50);
+      });
+
+      // Periodic check every 800ms for silent framework transitions
+      setInterval(() => {
+        if (window.location.href !== this.lastScannedUrl) {
+          notifyUrlChange();
+        }
+      }, 800);
+    }
+
+    /**
+     * Observes DOM mutations for dynamically loaded login forms or async content
+     */
+    setupDomObserver() {
+      if (!window.MutationObserver) return;
+
+      const observer = new MutationObserver((mutations) => {
+        // Debounce mutations so we don't spam the classifier during rapid rendering
+        if (this.mutationTimeout) {
+          clearTimeout(this.mutationTimeout);
+        }
+
+        this.mutationTimeout = setTimeout(() => {
+          const currentText = this.extractText();
+          // Re-scan if significant text appeared or changed (>40 characters difference)
+          if (Math.abs(currentText.length - this.lastScannedText.length) > 40) {
+            this.executeScan(false);
+          }
+        }, 600);
+      });
+
+      if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      } else {
+        document.addEventListener('DOMContentLoaded', () => {
+          if (document.body) {
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+          }
+        });
+      }
+    }
+
+    /**
+     * Handles messages from background service worker and popup UI
+     */
+    setupMessageListener() {
+      chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+        if (message.type === 'TRIGGER_SCAN' || message.type === 'FORCE_RESCAN') {
+          this.executeScan(true, (result) => {
+            sendResponse(result);
+          });
+          return true; // Keep channel open for async response
+        }
+
+        if (message.type === 'GET_DOM_STATE') {
+          sendResponse({
+            url: window.location.href,
+            textLength: this.extractText().length,
+            lastScannedUrl: this.lastScannedUrl,
+          });
+          return false;
+        }
+
+        return false;
+      });
+    }
+
+    /**
+     * Initializer method
+     */
+    init() {
+      this.setupSpaAndUrlListeners();
+      this.setupDomObserver();
+      this.setupMessageListener();
+
+      const runInitialScan = () => {
+        this.executeScan(false);
+        // Secondary verification after 1.2s to capture late-rendering dynamic scripts
+        setTimeout(() => {
+          const currentText = this.extractText();
+          if (currentText.length !== this.lastScannedText.length) {
+            this.executeScan(false);
+          }
+        }, 1200);
+      };
+
+      if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        runInitialScan();
+      } else {
+        window.addEventListener('DOMContentLoaded', runInitialScan);
+      }
+    }
+  }
+
+  const agent = new ContentScript();
+  agent.init();
 })();

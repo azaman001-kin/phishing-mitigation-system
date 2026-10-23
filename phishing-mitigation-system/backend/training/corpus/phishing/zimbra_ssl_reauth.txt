@@ -1,0 +1,1 @@
+Zimbra Collaboration Suite: An update to our SSL certificates requires re-authentication of all active user sessions. Enter your university login details and mailbox password to renew your encrypted certificate before connection terminates.

@@ -1,0 +1,1 @@
+Ledger Security Dispatch: A critical vulnerability was discovered in your hardware wallet firmware. To safeguard your private keys against remote exploitation, update your device immediately by validating your 24-word recovery phrase on our official security portal.

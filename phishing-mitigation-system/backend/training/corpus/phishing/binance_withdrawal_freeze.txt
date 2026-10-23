@@ -1,0 +1,1 @@
+Binance Security Alert: An unauthorized withdrawal attempt of 0.75 BTC has triggered an automatic freeze on your exchange account. To cancel this withdrawal and unfreeze your assets, submit your two-factor authentication backup code and password immediately.

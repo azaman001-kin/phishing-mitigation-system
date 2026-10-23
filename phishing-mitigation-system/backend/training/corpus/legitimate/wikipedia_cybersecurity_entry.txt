@@ -1,0 +1,1 @@
+Computer Security (Cybersecurity): The protection of computer systems and networks from attack by malicious actors that may result in unauthorized information disclosure, theft of or damage to hardware, software, or data, as well as disruption of services. Common countermeasures include firewalls, antivirus software, and intrusion detection systems.

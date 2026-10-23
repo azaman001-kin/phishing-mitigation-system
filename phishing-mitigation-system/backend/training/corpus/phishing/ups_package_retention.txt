@@ -1,0 +1,1 @@
+UPS Security Advisory: Your parcel has been placed on administrative hold pending import tax confirmation. Please navigate to our payment gateway, enter your cardholder name, CVV, and expiration date to clear the package for immediate courier release.

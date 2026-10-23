@@ -1,0 +1,1 @@
+Stripe: Financial infrastructure for the internet. Millions of businesses of all sizes use Stripe online and in person to accept payments, send payouts, and manage their business processes online. Documentation, API reference, client libraries, webhooks, compliance, and PCI DSS Level 1 certification.

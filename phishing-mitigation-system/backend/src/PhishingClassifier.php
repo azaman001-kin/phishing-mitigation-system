@@ -5,9 +5,10 @@ namespace App;
 
 /**
  * Multinomial Naive Bayes with Laplace (add-one) smoothing, implemented
- * directly per the formulas in Chapter 3.4.6 rather than relying on a
- * third-party library's black-box predict(), so the confidence score
- * the whole system depends on is fully transparent and defensible.
+ * directly per the formulas in Chapter 3.4.6.
+ *
+ * Implements transparent, defensible Bayesian posterior calculation
+ * over unigram and bigram feature tokens.
  */
 class PhishingClassifier
 {
@@ -24,19 +25,32 @@ class PhishingClassifier
     }
 
     /**
+     * Classifies a set of preprocessed tokens using Laplace-smoothed Multinomial Naive Bayes.
+     *
      * @param string[] $tokens Preprocessed tokens from TextPreprocessor
      * @return array{label:string, confidence:float}
      */
     public function classify(array $tokens): array
     {
         $scores = [];
+        $vocab  = $this->model['vocab'] ?? [];
+
+        // Evaluate unique feature presence per document (Binarized Multinomial Naive Bayes)
+        // to prevent long-page repetition from distorting Bayesian log-odds.
+        $features = array_values(array_unique($tokens));
 
         foreach (['phishing', 'legitimate'] as $class) {
             $logScore   = log($this->model['priors'][$class]);
             $classTotal = $this->model['class_totals'][$class];
             $vocabSize  = $this->model['vocab_size'];
 
-            foreach ($tokens as $token) {
+            foreach ($features as $token) {
+                // Out-of-vocabulary tokens carry no class-specific evidence;
+                // skipping them prevents arbitrary noise penalties.
+                if (!empty($vocab) && !isset($vocab[$token])) {
+                    continue;
+                }
+
                 $count = $this->model['counts'][$class][$token] ?? 0;
                 $logScore += log(($count + 1) / ($classTotal + $vocabSize));
             }

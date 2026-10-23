@@ -1,0 +1,1 @@
+IT Helpdesk Notice: Our corporate mail server is undergoing a critical infrastructure migration. All employees and students are required to validate their active directory credentials immediately. Failure to verify will result in complete deletion of your corporate inbox and mailbox credentials.

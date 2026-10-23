@@ -1,0 +1,1 @@
+Python Standard Library Overview: Python's standard library is very extensive, offering a wide range of facilities including built-in modules for operating system interaction, math functions, file I/O, JSON serialization, and regular expressions.

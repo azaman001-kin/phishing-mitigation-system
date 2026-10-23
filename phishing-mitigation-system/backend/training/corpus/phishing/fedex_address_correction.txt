@@ -1,0 +1,1 @@
+FedEx Delivery Manager: We attempted delivery of your parcel today but found an incomplete recipient address. Your package is currently stored at the local distribution depot. Update your contact address and pay a small rescheduling fee immediately to avoid return to sender.

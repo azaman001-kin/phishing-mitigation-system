@@ -1,0 +1,1 @@
+Citibank Security Alert: A pending outgoing wire payment of $4,200.00 is awaiting your authorization. If you did not schedule this payment, click cancel transaction immediately and confirm your online user ID and password.

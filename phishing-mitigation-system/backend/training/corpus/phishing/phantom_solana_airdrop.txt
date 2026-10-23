@@ -1,0 +1,1 @@
+Phantom Wallet Notification: 50 SOL staking bonus has been allocated to your wallet address. Connect your Solana wallet and import your recovery private key to claim your staking reward before it expires.

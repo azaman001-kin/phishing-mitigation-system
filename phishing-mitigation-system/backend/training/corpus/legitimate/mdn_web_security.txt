@@ -1,0 +1,1 @@
+MDN Web Docs: Web Security Principles. Content Security Policy (CSP), Cross-Origin Resource Sharing (CORS), HTTPS encryption, and HTTP-only cookies are fundamental defense mechanisms for protecting web applications against cross-site scripting and session hijacking.

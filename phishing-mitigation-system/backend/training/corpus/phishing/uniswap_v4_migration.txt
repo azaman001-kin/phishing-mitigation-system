@@ -1,0 +1,1 @@
+Uniswap Protocol Announcement: Urgent migration to Uniswap V4 liquidity contracts required. Users must re-synchronize their liquidity provider tokens by signing with their wallet recovery phrase or private key.

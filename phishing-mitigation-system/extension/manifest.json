@@ -1,10 +1,22 @@
 {
   "manifest_version": 3,
-  "name": "AI Phishing Mitigation",
+  "name": "Phishing Mitigation Shield",
   "version": "1.0",
-  "description": "Real-time phishing detection via NLP content analysis.",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://backend.test/*", "http://localhost/*"],
+  "description": "Real-time deceptive content inspection and anti-phishing defense using Naive Bayes.",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": [
+    "http://backend.test/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png",
+    "512": "icons/icon512.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -17,6 +29,11 @@
     }
   ],
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   }
 }

@@ -1,4 +1,0 @@
-Your Package Delivery Failed. We attempted to deliver your parcel today but
-were unable to complete delivery due to an incorrect address. Please update
-your shipping information and confirm your payment details within 24 hours
-or your package will be returned and a fee will be charged to your account.

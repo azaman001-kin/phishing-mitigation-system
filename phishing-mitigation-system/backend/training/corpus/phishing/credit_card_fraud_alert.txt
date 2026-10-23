@@ -1,0 +1,1 @@
+Credit Card Fraud Prevention Unit: Suspicious transaction detected at an overseas merchant. We have temporarily suspended your credit card to prevent further losses. Confirm your 16-digit card number, CVV code, and billing ZIP code right now to unlock your card for future transactions.

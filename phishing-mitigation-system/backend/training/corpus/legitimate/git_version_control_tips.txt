@@ -1,0 +1,1 @@
+Version Control with Git: Git is a distributed version control system designed to handle everything from small to very large projects with speed and efficiency. Learn how to branch, merge, rebase, and collaborate using pull requests to maintain clean repository history.

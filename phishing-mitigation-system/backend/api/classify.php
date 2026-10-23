@@ -10,7 +10,7 @@ use App\PhishingClassifier;
 use App\ScanLogger;
 
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *'); // scope this to your extension ID before your final demo
+header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 
@@ -19,7 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-$input    = json_decode(file_get_contents('php://input'), true) ?? [];
+$rawInput = file_get_contents('php://input');
+$input    = json_decode($rawInput, true) ?? [];
 $pageText = (string) ($input['page_text'] ?? '');
 $pageUrl  = (string) ($input['page_url'] ?? '');
 
@@ -40,18 +41,12 @@ if (count($tokens) < 20) {
     }
 }
 
-echo json_encode($response);
-
-// Send the response now, log afterward — matches the async, non-blocking
-// ScanLogger design in the Class Diagram.
-if (function_exists('fastcgi_finish_request')) {
-    fastcgi_finish_request();
-} else {
-    // Laragon's default Apache + mod_php doesn't support fastcgi_finish_request.
-    if (ob_get_level() > 0) {
-        ob_end_flush();
-    }
-    flush();
+// Persist scan result to MySQL scan_log table (defensive catch so DB never blocks API)
+try {
+    (new ScanLogger())->logResult($pageUrl, $response['label'], (float) $response['confidence'], strlen($pageText));
+} catch (\Throwable $e) {
+    error_log('Scan logging failed: ' . $e->getMessage());
 }
 
-(new ScanLogger())->logResult($pageUrl, $response['label'], (float) $response['confidence'], strlen($pageText));
+echo json_encode($response);
+

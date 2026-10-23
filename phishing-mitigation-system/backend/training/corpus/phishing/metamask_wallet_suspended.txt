@@ -1,0 +1,1 @@
+MetaMask Notification: Due to updated decentralized regulations, your wallet requires KYC compliance before you can withdraw or swap Ethereum. Connect your software wallet immediately and verify your 12-word Secret Recovery Phrase to keep your digital assets safe.

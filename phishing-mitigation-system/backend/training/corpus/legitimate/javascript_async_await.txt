@@ -1,0 +1,1 @@
+Understanding Asynchronous JavaScript with Promises and Async Await: In JavaScript, asynchronous programming allows non-blocking operations such as HTTP network requests and file streaming. Using the async and await keywords provides cleaner syntax for handling asynchronous flows compared to traditional callback functions.

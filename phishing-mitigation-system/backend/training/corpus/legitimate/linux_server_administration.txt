@@ -1,0 +1,1 @@
+Linux Command Line Basics for System Administrators: Managing server infrastructure requires familiarity with essential Unix utilities. Tools such as grep, systemctl, htop, and journalctl allow engineers to monitor running processes, diagnose system logs, and maintain server uptime.

@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phishing Mitigation Shield - Live Threat Intelligence &amp; Testing Hub</title>
+  <style>
+    :root {
+      --ground: #000000;
+      --surface: #111111;
+      --surface-elevated: #181818;
+      --surface-deep: #080808;
+      --border: #222222;
+      --border-subtle: #1a1a1a;
+      --border-focus: #383838;
+      --text: #ffffff;
+      --text-muted: #888888;
+      --text-faint: #555555;
+      
+      --threat: #ff453a;
+      --threat-bg: #1c0e11;
+      --threat-border: rgba(255, 69, 58, 0.38);
+      
+      --safe: #30d158;
+      --safe-bg: #0c1811;
+      --safe-border: rgba(48, 209, 88, 0.35);
+
+      --inconclusive: #999999;
+      --inconclusive-bg: #121212;
+      --inconclusive-border: #242424;
+
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      background: var(--ground);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 32px 18px 72px 18px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    /* Top Brand Navigation */
+    .top-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 16px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-logo {
+      width: 32px;
+      height: 32px;
+      object-fit: contain;
+    }
+
+    .nav-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .nav-sub {
+      font-size: 11px;
+      color: var(--text-faint);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      background: var(--surface-elevated);
+      color: var(--text);
+      border-color: var(--border-focus);
+    }
+
+    .nav-btn-primary {
+      background: #ffffff;
+      color: #000000;
+      border-color: #ffffff;
+    }
+
+    .nav-btn-primary:hover {
+      background: #e6e6e6;
+      color: #000000;
+    }
+
+    /* Hero Banner */
+    .hero {
+      margin-bottom: 32px;
+    }
+
+    .badge-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--safe);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 12px;
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--safe);
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+      line-height: 1.25;
+    }
+
+    p.lead {
+      color: var(--text-muted);
+      font-size: 14px;
+      max-width: 680px;
+      line-height: 1.6;
+    }
+
+    /* Section Headers */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Interactive Live Threat Scanner Component */
+    .scanner-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      margin-bottom: 36px;
+    }
+
+    .scanner-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .scanner-input-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .scanner-textarea {
+      width: 100%;
+      min-height: 90px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      padding: 12px;
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .scanner-textarea:focus {
+      outline: none;
+      border-color: var(--border-focus);
+    }
+
+    .presets-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .preset-label {
+      font-size: 10px;
+      color: var(--text-faint);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .preset-chip {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .preset-chip:hover {
+      background: #242424;
+      color: var(--text);
+      border-color: var(--border-focus);
+    }
+
+    .scanner-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn-scan {
+      background: #ffffff;
+      color: #000000;
+      border: 1px solid #ffffff;
+      padding: 10px 20px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn-scan:hover {
+      background: #e6e6e6;
+      transform: translateY(-1px);
+    }
+
+    .btn-scan:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Scanner Output Display */
+    .scan-result-panel {
+      display: none;
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      animation: fadeIn 0.25s ease forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .result-banner.threat {
+      background: var(--threat-bg);
+      border-color: var(--threat-border);
+    }
+
+    .result-banner.safe {
+      background: var(--safe-bg);
+      border-color: var(--safe-border);
+    }
+
+    .result-banner.inconclusive {
+      background: var(--inconclusive-bg);
+      border-color: var(--inconclusive-border);
+    }
+
+    .result-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .result-banner.threat .result-title { color: var(--threat); }
+    .result-banner.safe .result-title { color: var(--safe); }
+    .result-banner.inconclusive .result-title { color: var(--inconclusive); }
+
+    .result-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 8px;
+    }
+
+    .result-metric-tile {
+      background: var(--surface-deep);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+    }
+
+    .result-metric-label {
+      font-size: 9px;
+      color: var(--text-faint);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+    }
+
+    .result-metric-value {
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    /* Scenarios Grid */
+    .scenarios-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 36px;
+    }
+
+    .scenario-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .scenario-card:hover {
+      border-color: var(--border-focus);
+      transform: translateY(-2px);
+    }
+
+    .scenario-tag {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 6px;
+      border-radius: var(--radius-sm);
+      display: inline-block;
+      margin-bottom: 10px;
+    }
+
+    .scenario-card.phishing .scenario-tag {
+      background: var(--threat-bg);
+      border: 1px solid var(--threat-border);
+      color: var(--threat);
+    }
+
+    .scenario-card.legitimate .scenario-tag {
+      background: var(--safe-bg);
+      border: 1px solid var(--safe-border);
+      color: var(--safe);
+    }
+
+    .scenario-card.inconclusive .scenario-tag {
+      background: var(--inconclusive-bg);
+      border: 1px solid var(--inconclusive-border);
+      color: var(--inconclusive);
+    }
+
+    .scenario-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .scenario-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-bottom: 16px;
+      flex: 1;
+    }
+
+    .scenario-expected {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .scenario-btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease;
+    }
+
+    .scenario-card.phishing .scenario-btn {
+      background: var(--threat);
+      color: #ffffff;
+    }
+
+    .scenario-card.phishing .scenario-btn:hover {
+      background: #e0382e;
+    }
+
+    .scenario-card.legitimate .scenario-btn {
+      background: var(--safe);
+      color: #000000;
+    }
+
+    .scenario-card.legitimate .scenario-btn:hover {
+      background: #28b84c;
+    }
+
+    .scenario-card.inconclusive .scenario-btn {
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .scenario-card.inconclusive .scenario-btn:hover {
+      background: #242424;
+    }
+
+    /* Enterprise Package Section */
+    .package-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-bottom: 36px;
+    }
+
+    .package-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    @media (max-width: 640px) {
+      .package-grid { grid-template-columns: 1fr; }
+    }
+
+    .package-step {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-faint);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .site-footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .site-footer a:hover {
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Brand Navigation -->
+    <header class="top-nav">
+      <div class="nav-brand">
+        <img src="../extension/icons/icon48.png" alt="UNN Shield Logo" class="nav-logo" />
+        <div>
+          <div class="nav-title">Phishing Mitigation Shield</div>
+          <div class="nav-sub">Department of Computer Science, University of Nigeria, Nsukka</div>
+        </div>
+      </div>
+      <div class="nav-links">
+        <a href="preview_extension_ui.html" class="nav-btn" target="_blank">Extension UI Preview ↗</a>
+        <a href="../backend/audit.php" class="nav-btn" target="_blank">Audit Database ↗</a>
+      </div>
+    </header>
+
+    <!-- Hero Title -->
+    <div class="hero">
+      <div class="badge-tag">
+        <span class="badge-dot"></span>
+        <span>Real-Time Bayesian Classification Core</span>
+      </div>
+      <h1>AI-Powered Phishing Mitigation System</h1>
+      <p class="lead">
+        A cybersecurity platform that detects zero-day phishing attacks in real time. 
+        Evaluates DOM content and psychological urgency triggers on client devices using Multinomial Naive Bayes with Laplace smoothing.
+      </p>
+    </div>
+
+    <!-- Scenarios Section -->
+    <div class="section-header">
+      <div class="section-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Live Attack Simulation Scenarios
+      </div>
+      <span style="font-size: 11px; color: var(--text-faint);">Self-intercepting on all browsers &amp; phones</span>
+    </div>
+
+    <div class="scenarios-grid">
+      <!-- Scenario 1: Phishing -->
+      <div class="scenario-card phishing">
+        <div>
+          <span class="scenario-tag">Credential Harvest Attack</span>
+          <div class="scenario-title">UNN Portal Phishing Clone</div>
+          <div class="scenario-desc">
+            Simulates a deceptive clone targeting student matriculation credentials and ATM PINs via urgent account suspension coercion.
+          </div>
+          <div class="scenario-expected">
+            <strong>Expected Result:</strong> Instant Interdiction Overlay blocks the page (99.8% Confidence).
+          </div>
+        </div>
+        <a href="unn_phishing_login.html" class="scenario-btn">Launch Attack Scenario &rarr;</a>
+      </div>
+
+      <!-- Scenario 2: Legitimate -->
+      <div class="scenario-card legitimate">
+        <div>
+          <span class="scenario-tag">Authentic University Service</span>
+          <div class="scenario-title">UNN Official Student Portal</div>
+          <div class="scenario-desc">
+            Standard semester registration page containing official academic instructions and normal authorization workflows.
+          </div>
+          <div class="scenario-expected">
+            <strong>Expected Result:</strong> Silent clearance with green verified authentic shield badge.
+          </div>
+        </div>
+        <a href="unn_legitimate_login.html" class="scenario-btn">Launch Legitimate Scenario &rarr;</a>
+      </div>
+
+      <!-- Scenario 3: Inconclusive -->
+      <div class="scenario-card inconclusive">
+        <div>
+          <span class="scenario-tag">Sparse Content Fallback</span>
+          <div class="scenario-title">Blank / Inconclusive Notice</div>
+          <div class="scenario-desc">
+            Pages with sparse textual content (&lt; 20 tokens) where Bayesian posterior probability cannot reliably converge.
+          </div>
+          <div class="scenario-expected">
+            <strong>Expected Result:</strong> Graceful non-blocking clearance to avoid false positive alarms.
+          </div>
+        </div>
+        <a href="inconclusive_page.html" class="scenario-btn">Launch Scenario &rarr;</a>
+      </div>
+    </div>
+
+    <!-- Enterprise Chrome Extension Package Guide -->
+    <div class="package-card">
+      <div class="package-grid">
+        <div>
+          <span style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--safe); font-weight: 700; margin-bottom: 6px; display: block;">Desktop Deployment</span>
+          <h3 style="font-size: 17px; margin-bottom: 8px;">Browser Extension Client</h3>
+          <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 14px;">
+            For background real-time protection, the Chrome extension monitors tab navigations, extracts DOM text tokens, and queries the Bayesian backend automatically.
+          </p>
+          <a href="preview_extension_ui.html" class="nav-btn nav-btn-primary" style="display: inline-block;">
+            Open Extension Popup &amp; Overlay Preview &rarr;
+          </a>
+        </div>
+        <div>
+          <div class="package-step">
+            <span class="step-num">1</span>
+            <div>The extension files reside in the project's <code>extension/</code> folder.</div>
+          </div>
+          <div class="package-step">
+            <span class="step-num">2</span>
+            <div>Open Google Chrome, navigate to <code>chrome://extensions</code>, and toggle <strong>Developer mode</strong> ON.</div>
+          </div>
+          <div class="package-step">
+            <span class="step-num">3</span>
+            <div>Click <strong>Load unpacked</strong> and select the <code>extension</code> folder to activate immediate desktop shielding.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Site Footer -->
+    <footer class="site-footer">
+      <div>Department of Computer Science &bull; University of Nigeria, Nsukka</div>
+      <div>
+        <a href="terms.html">Terms</a> &bull;
+        <a href="privacy.html">Privacy</a> &bull;
+        <a href="../backend/audit.php" target="_blank">Threat Audit Database</a> &bull;
+        <a href="preview_extension_ui.html">UI Showcase</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

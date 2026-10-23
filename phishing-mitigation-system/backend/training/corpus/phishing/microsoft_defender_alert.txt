@@ -1,0 +1,1 @@
+Windows Defender Security Warning: Critical system error 0x80070002. Your computer has been locked due to illegal spyware activity. Do not restart your computer. Enter your Microsoft credentials immediately to authenticate and unlock your system.

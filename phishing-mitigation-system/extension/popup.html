@@ -1,16 +1,481 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phishing Mitigation Shield</title>
   <style>
-    body { font-family: system-ui, sans-serif; width: 260px; padding: 12px; }
-    .safe { color: #1a7f37; font-weight: bold; }
-    .phishing { color: #cf222e; font-weight: bold; }
-    .meta { font-size: 12px; color: #555; margin-top: 6px; word-break: break-all; }
+    :root {
+      --ground: #000000;
+      --surface: #111111;
+      --surface-elevated: #1a1a1a;
+      --surface-deep: #080808;
+      --border: #222222;
+      --border-subtle: #1a1a1a;
+      --border-focus: #383838;
+      --text: #ffffff;
+      --text-muted: #888888;
+      --text-faint: #555555;
+      
+      /* Stealth Polarity — Surgical Crimson & Mint */
+      --threat: #ff453a;
+      --threat-bg: #1c0e11;
+      --threat-border: rgba(255, 69, 58, 0.38);
+      
+      --safe: #30d158;
+      --safe-bg: #0c1811;
+      --safe-border: rgba(48, 209, 88, 0.35);
+
+      --inconclusive: #999999;
+      --inconclusive-bg: #121212;
+      --inconclusive-border: #242424;
+
+      --scanning: #ffffff;
+      --scanning-bg: #141414;
+      --scanning-border: #333333;
+
+      --radius-sm: 4px;
+      --radius-md: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      width: 336px;
+      background: var(--ground);
+      color: var(--text);
+      padding: 14px 16px 16px 16px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Navigation Header */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 11px;
+    }
+
+    .header-logo {
+      width: 26px;
+      height: 26px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .header-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .header-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .header-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-subtitle {
+      font-size: 10px;
+      color: var(--text-faint);
+      font-weight: 500;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .heartbeat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .heartbeat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--safe);
+      outline: 2px solid rgba(48, 209, 88, 0.25);
+    }
+
+    .refresh-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .refresh-btn:hover {
+      background: var(--surface-elevated);
+      border-color: var(--border-focus);
+      color: var(--text);
+    }
+
+    .refresh-btn:active {
+      transform: scale(0.96);
+    }
+
+    .refresh-btn.spinning svg {
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Primary Verdict Banner Card */
+    .status-card {
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .status-card-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+    }
+
+    .status-card.safe {
+      background: var(--safe-bg);
+      border-color: var(--safe-border);
+    }
+
+    .status-card.phishing {
+      background: var(--threat-bg);
+      border-color: var(--threat-border);
+    }
+
+    .status-card.inconclusive {
+      background: var(--inconclusive-bg);
+      border-color: var(--inconclusive-border);
+    }
+
+    .status-card.scanning {
+      background: var(--scanning-bg);
+      border-color: var(--scanning-border);
+    }
+
+    .status-card.idle {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+
+    .status-icon {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .status-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .status-headline {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 2px;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .status-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Confidence Meter */
+    .confidence-meter-container {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .confidence-meter-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .confidence-meter-track {
+      width: 100%;
+      height: 4px;
+      background: #1e1e1e;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .confidence-meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--text);
+      border-radius: 999px;
+      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+    }
+
+    /* Inspection Telemetry Section */
+    .details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .details-title {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-faint);
+      margin-bottom: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+
+    .telemetry-item {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
+    }
+
+    .telemetry-label {
+      font-size: 9px;
+      color: var(--text-faint);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+      display: block;
+    }
+
+    .telemetry-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .telemetry-val.phishing {
+      color: var(--threat);
+    }
+
+    .telemetry-val.safe {
+      color: var(--safe);
+    }
+
+    .telemetry-val.inconclusive {
+      color: var(--text-muted);
+    }
+
+    .url-container {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+    }
+
+    .url-title {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-faint);
+      margin-bottom: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .url-box {
+      color: #cccccc;
+      word-break: break-all;
+      font-size: 10px;
+      line-height: 1.35;
+      max-height: 48px;
+      overflow-y: auto;
+    }
+
+    /* Footer & Meta Info */
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: var(--text-faint);
+      padding-top: 2px;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 500;
+    }
+
+    .footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-weight: 500;
+      padding: 2px 4px;
+      border-radius: var(--radius-sm);
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .footer a:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
   </style>
 </head>
 <body>
-  <div id="status">Loading...</div>
+  <div class="header">
+    <img src="icons/icon48.png" alt="UNN Shield Logo" class="header-logo" />
+    <div class="header-text">
+      <div class="header-title-row">
+        <h1 class="header-title">Phishing Mitigation Shield</h1>
+      </div>
+      <div class="header-subtitle">Real-Time Bayesian Classifier</div>
+    </div>
+    <div class="header-controls">
+      <div class="heartbeat-pill" title="DOM Classifier Active">
+        <span class="heartbeat-dot" id="liveDot"></span>
+        <span>Active</span>
+      </div>
+      <button id="rescanBtn" class="refresh-btn" title="Re-scan active page now">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="statusCard" class="status-card idle">
+    <div class="status-card-top">
+      <div class="status-icon" id="statusIcon">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </div>
+      <div class="status-info">
+        <div class="status-headline" id="statusHeading">Analyzing Page...</div>
+        <div class="status-desc" id="statusDescription">Inspecting active tab content via Naive Bayes classifier.</div>
+      </div>
+    </div>
+
+    <div class="confidence-meter-container" id="confidenceMeter">
+      <div class="confidence-meter-header">
+        <span>Posterior Probability</span>
+        <span id="confidencePctLabel">0.0%</span>
+      </div>
+      <div class="confidence-meter-track">
+        <div class="confidence-meter-fill" id="confidenceBar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="details" id="detailsSection" style="display: none;">
+    <div class="details-title">
+      <span>Forensic Telemetry</span>
+      <span style="font-weight: 500; text-transform: none;">Laplace Smoothing (α=1.0)</span>
+    </div>
+    
+    <div class="telemetry-grid">
+      <div class="telemetry-item">
+        <span class="telemetry-label">Verdict</span>
+        <span class="telemetry-val" id="detailClass">—</span>
+      </div>
+      <div class="telemetry-item">
+        <span class="telemetry-label">Confidence</span>
+        <span class="telemetry-val" id="detailConfidence">—</span>
+      </div>
+      <div class="telemetry-item">
+        <span class="telemetry-label">Tokens / Chars</span>
+        <span class="telemetry-val" id="detailLength">—</span>
+      </div>
+      <div class="telemetry-item">
+        <span class="telemetry-label">Engine Core</span>
+        <span class="telemetry-val">Multinomial Bayes</span>
+      </div>
+    </div>
+
+    <div class="url-container">
+      <div class="url-title">Inspected Location</div>
+      <div class="url-box" id="detailUrl"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span class="footer-brand">UNN Computer Science</span>
+    <a href="http://backend.test/audit.php" target="_blank" id="auditLink">Audit Database ↗</a>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

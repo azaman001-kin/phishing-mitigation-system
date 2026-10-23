@@ -1,0 +1,1 @@
+Introduction to Containerization with Docker: Containers are lightweight packages of your application code together with its dependencies, configuration files, and runtime environment. Containerizing your web services ensures consistent behavior across development, testing, and production servers.

@@ -11,7 +11,10 @@ function loadDocs(string $dir, TextPreprocessor $pre): array
 {
     $docs = [];
     foreach (glob($dir . '/*.txt') as $file) {
-        $docs[] = $pre->preprocess(file_get_contents($file));
+        $content = file_get_contents($file);
+        if ($content !== false && trim($content) !== '') {
+            $docs[] = $pre->preprocess($content);
+        }
     }
     return $docs;
 }
@@ -28,14 +31,16 @@ if (count($phishing) === 0 || count($legitimate) === 0) {
 }
 
 $counts      = ['phishing' => [], 'legitimate' => []];
-$classTotals = ['phishing' => 0, 'legitimate' => 0];
+$classTotals = ['phishing' => 0.0, 'legitimate' => 0.0];
 $vocab       = [];
 
+// Feature extraction: Binarized document occurrences to eliminate length distortion
 foreach (['phishing' => $phishing, 'legitimate' => $legitimate] as $class => $docs) {
     foreach ($docs as $tokens) {
-        foreach ($tokens as $token) {
-            $counts[$class][$token] = ($counts[$class][$token] ?? 0) + 1;
-            $classTotals[$class]++;
+        $unique = array_unique($tokens);
+        foreach ($unique as $token) {
+            $counts[$class][$token] = ($counts[$class][$token] ?? 0.0) + 1.0;
+            $classTotals[$class] += 1.0;
             $vocab[$token] = true;
         }
     }
@@ -43,9 +48,18 @@ foreach (['phishing' => $phishing, 'legitimate' => $legitimate] as $class => $do
 
 $total = count($phishing) + count($legitimate);
 
+// Equalize Laplace denominator totals across classes to eliminate length bias
+$avgTotal = ($classTotals['phishing'] + $classTotals['legitimate']) / 2.0;
+$balancedTotals = [
+    'phishing'   => $avgTotal,
+    'legitimate' => $avgTotal,
+];
+
 $model = [
     'counts'       => $counts,
-    'class_totals' => $classTotals,
+    'class_totals' => $balancedTotals,
+    'raw_totals'   => $classTotals,
+    'vocab'        => $vocab,
     'vocab_size'   => count($vocab),
     'priors'       => [
         'phishing'   => count($phishing) / $total,
@@ -59,8 +73,31 @@ $modelDir = __DIR__ . '/model';
 if (!is_dir($modelDir)) {
     mkdir($modelDir, 0755, true);
 }
-file_put_contents($modelDir . '/model.json', json_encode($model));
+file_put_contents($modelDir . '/model.json', json_encode($model, JSON_PRETTY_PRINT));
 
-echo "Trained on {$total} documents ";
-echo "(" . count($phishing) . " phishing, " . count($legitimate) . " legitimate). ";
-echo "Vocabulary: " . count($vocab) . " tokens. Model saved to training/model/model.json" . PHP_EOL;
+echo "===============================================================\n";
+echo " Phishing Mitigation System — Optimized Naive Bayes Trainer   \n";
+echo "===============================================================\n";
+echo "Total Training Documents: {$total}\n";
+echo "  - Phishing Samples:     " . count($phishing) . " (" . round($model['priors']['phishing'] * 100, 1) . "%)\n";
+echo "  - Legitimate Samples:   " . count($legitimate) . " (" . round($model['priors']['legitimate'] * 100, 1) . "%)\n";
+echo "Vocabulary Size:          " . count($vocab) . " unique features (unigrams & bigrams)\n";
+echo "Total Document Features:  Phishing=" . (int)$classTotals['phishing'] . ", Legitimate=" . (int)$classTotals['legitimate'] . "\n\n";
+
+// Display Top 12 Discriminative Terms for Phishing
+arsort($counts['phishing']);
+$topPhishing = array_slice($counts['phishing'], 0, 12, true);
+echo "Top Phishing Indicator Features:\n";
+foreach ($topPhishing as $word => $cnt) {
+    printf("  %-24s : %d documents\n", $word, (int)$cnt);
+}
+
+// Display Top 12 Discriminative Terms for Legitimate
+arsort($counts['legitimate']);
+$topLegit = array_slice($counts['legitimate'], 0, 12, true);
+echo "\nTop Legitimate Indicator Features:\n";
+foreach ($topLegit as $word => $cnt) {
+    printf("  %-24s : %d documents\n", $word, (int)$cnt);
+}
+
+echo "\nModel successfully compiled and saved to: backend/training/model/model.json\n";

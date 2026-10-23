@@ -1,0 +1,1 @@
+Webmail Administrator Alert: The Roundcube webmail service is upgrading to version 1.6. All inactive accounts will be purged within 48 hours. Click below to verify your email address and enter your password to preserve your inbox and saved contacts.
