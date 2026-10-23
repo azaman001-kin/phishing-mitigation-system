@@ -92,6 +92,12 @@ function trainFoldModel(array $trainSamples, string $tmpPath): void
         'sample_count' => $totalDocs,
     ];
 
+    // Fold models reuse the calibration that train.php fitted on held-out websites.
+    $trained = json_decode((string) @file_get_contents(__DIR__ . '/model/model.json'), true);
+    if (isset($trained['calibration'])) {
+        $model['calibration'] = $trained['calibration'];
+    }
+
     file_put_contents($tmpPath, json_encode($model));
 }
 
