@@ -129,6 +129,7 @@
         if (confEl) confEl.textContent = `${confidencePct}%`;
         const urlEl = overlay.querySelector('.pw-url-text');
         if (urlEl) urlEl.textContent = targetUrl;
+        this.describeWarningSource(overlay, result);
         overlay.classList.remove('pw-dismissed');
         return;
       }
@@ -186,12 +187,13 @@
           </div>
 
           <div class="pw-footer">
-            Protected by Phishing Mitigation Shield — Department of Computer Science, University of Nigeria, Nsukka
+            Protected by Phishing Mitigation Shield — Developed by Godsvictory, John and Purity
           </div>
         </div>
       `;
 
       document.documentElement.appendChild(overlay);
+      this.describeWarningSource(overlay, result);
 
       document.getElementById('pw-leave-btn')?.addEventListener('click', () => {
         if (window.history.length > 1) {
@@ -227,6 +229,31 @@
           this.removeOverlay();
         });
       });
+    }
+
+    /**
+     * Words the warning for what triggered it: a confirmed phishing link from
+     * PhishTank/OpenPhish (cannot be marked safe) or the Naive Bayes classifier.
+     */
+    describeWarningSource(overlay, result) {
+      const known = result.source === 'known_url';
+      const subtitle = overlay.querySelector('.pw-subtitle');
+      const classification = overlay.querySelector('.pw-danger');
+      const trustBtn = overlay.querySelector('#pw-trust-btn');
+      if (subtitle) {
+        subtitle.textContent = known
+          ? `This address is on the ${(result.providers || ['PhishTank', 'OpenPhish']).join(' / ')} list of confirmed phishing websites.`
+          : 'Real-time Bayesian content inspection detected deceptive patterns, urgency coercion, or credential-harvesting indicators on this page.';
+      }
+      if (classification) classification.textContent = known ? 'Known Phishing Link' : 'Phishing Detected';
+      // A list match is a confirmed report, not a prediction, so it has no percentage.
+      const scoreLabel = overlay.querySelectorAll('.pw-metric-label')[1];
+      if (scoreLabel) scoreLabel.textContent = known ? 'Evidence' : 'Confidence Score';
+      if (known) {
+        const scoreValue = overlay.querySelector('.pw-confidence');
+        if (scoreValue) scoreValue.textContent = 'Confirmed report';
+      }
+      if (trustBtn) trustBtn.hidden = known;
     }
 
     /**

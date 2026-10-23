@@ -45,7 +45,8 @@ async function getTrustedPages() {
 
 /** A page the user trusted is shown as "Trusted by you"; the model's verdict is kept alongside. */
 async function applyUserTrust(data, pageUrl) {
-  if (data.status !== 'phishing') return data;
+  // A confirmed phishing link (PhishTank/OpenPhish) always stays blocked.
+  if (data.status !== 'phishing' || data.source === 'known_url') return data;
   const key = pageKey(pageUrl);
   const trusted = key ? (await getTrustedPages())[key] : null;
   return trusted ? { ...data, status: 'user_trusted', model_status: 'phishing', trusted_at: trusted.at } : data;
@@ -200,6 +201,7 @@ async function trustPage(tabId) {
   const record = (await chrome.storage.session.get(storeKey))[storeKey];
   const key = record ? pageKey(record.url) : null;
   if (!key || record.status !== 'phishing') throw new Error('This tab has no phishing warning to correct');
+  if (record.source === 'known_url') throw new Error('Confirmed phishing links cannot be marked as safe');
 
   // Remember the decision first, so it works even when the backend is offline.
   const trusted = await getTrustedPages();

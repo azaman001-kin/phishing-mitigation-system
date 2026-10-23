@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderTrustActions(record) {
     trustAction = null;
-    if (record && record.status === 'phishing') {
+    if (record && record.status === 'phishing' && record.source !== 'known_url') {
       trustAction = 'trust';
       trustBtn.textContent = 'Mark this page as safe';
       trustNote.textContent = 'Only if you are sure. It will not be blocked again in this browser, and its text is sent to the project team for review.';
@@ -101,12 +101,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rawStatus = (record.status || record.label || 'unknown').toLowerCase();
     const verdictNames = { user_trusted: 'TRUSTED BY YOU' };
     if (detailClass) {
-      detailClass.textContent = record.source === 'trusted_list' ? 'TRUSTED SITE' : (verdictNames[rawStatus] || rawStatus.toUpperCase());
+      detailClass.textContent = record.source === 'trusted_list' ? 'TRUSTED SITE'
+        : record.source === 'known_url' ? 'KNOWN PHISHING'
+        : (verdictNames[rawStatus] || rawStatus.toUpperCase());
       detailClass.className = `telemetry-val ${rawStatus}`;
     }
 
+    // List decisions are not predictions, so they have no percentage.
     if (detailConfidence) {
-      detailConfidence.textContent = confPctStr;
+      detailConfidence.textContent = record.source === 'known_url' ? 'Confirmed list'
+        : record.source === 'trusted_list' ? 'Trusted list' : confPctStr;
     }
 
     if (detailLength) {
@@ -119,7 +123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Configure Confidence Gauge Bar
     if (confidenceMeter && confidenceBar && confidencePctLabel) {
-      if ((record.status === 'phishing' || record.status === 'safe') && record.source !== 'trusted_list') {
+      if ((record.status === 'phishing' || record.status === 'safe') && record.source !== 'trusted_list' && record.source !== 'known_url') {
         confidenceMeter.style.display = 'flex';
         confidencePctLabel.textContent = confPctStr;
         confidenceBar.style.width = `${Math.min(100, Math.max(5, confScore * 100))}%`;
@@ -129,7 +133,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    if (record.status === 'phishing') {
+    if (record.status === 'phishing' && record.source === 'known_url') {
+      statusCard.className = 'status-card phishing';
+      statusIcon.innerHTML = ICONS.phishing;
+      statusHeading.textContent = 'Known Phishing Link';
+      statusDescription.textContent = `This address is on the ${(record.providers || ['PhishTank', 'OpenPhish']).join(' / ')} list of confirmed phishing websites.`;
+      if (liveDot) liveDot.style.background = 'var(--threat)';
+    } else if (record.status === 'phishing') {
       statusCard.className = 'status-card phishing';
       statusIcon.innerHTML = ICONS.phishing;
       statusHeading.textContent = 'Deceptive Site Intercepted';

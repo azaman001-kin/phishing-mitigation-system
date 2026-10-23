@@ -108,3 +108,10 @@ legit.ng
 !raw.githubusercontent.com
 !pages.cloudflare.com
 !lookerstudio.google.com
+!storage.cloud.google.com
+!calendar.google.com
+!docs.zoom.us
+!indd.adobe.com
+!assets.adobe.com
+!documents.adobe.com
+!teams.live.com

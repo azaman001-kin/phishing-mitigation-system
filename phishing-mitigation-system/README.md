@@ -31,6 +31,13 @@ can test it.
    php training/benchmark.php
    php training/evaluate.php
    ```
+6. Download the current confirmed phishing links (PhishTank + OpenPhish).
+   **Run this on the day of a demo**: links older than 48 hours are ignored.
+   ```
+   php training/refresh_feeds.php
+   ```
+   If PhishTank refuses (HTTP 429, too many requests), the last good copy is
+   kept; try again an hour later. Files go to `backend/data/` (not in Git).
 6. Sanity-check it before touching the extension or database:
    ```
    php training/quick_test.php "Your account will be suspended, verify now"
@@ -70,33 +77,45 @@ can test it.
   anti-phishing research) plus the 115 hand-written samples. Features seen
   in fewer than 3 pages are dropped, and only the first 200 words of a page
   are used.
-- Warning cut-off is 0.99 (`PhishingClassifier::WARNING_THRESHOLD`), not
-  0.70: Naive Bayes posteriors are overconfident, and on the benchmark 0.99
-  gives fewer false warnings (3.1% vs 4.3%) for 2 points less recall.
-- Independent benchmark (`php training/benchmark.php`): 87.7% accuracy,
-  91.3% precision, 68.2% of phishing pages caught, 3.1% of legitimate pages
+- Confidence is calibrated. Raw Naive Bayes posteriors are almost always 0%
+  or 100% (the independence assumption multiplies hundreds of correlated word
+  likelihoods). `train.php` fits Platt scaling, P = 1 / (1 + e^-(a·s + b)) on
+  the log-odds s, using pages from one website in five held out of a second
+  model, so the percentage shown matches how often the model is right. Shown
+  values are capped at 0.1%–99.9%.
+- Warning cut-off: calibrated probability ≥ 0.70, as in Chapter 3
+  (`PhishingClassifier::WARNING_THRESHOLD`).
+- Independent benchmark (`php training/benchmark.php`): 86.7% accuracy,
+  96.8% precision, 60.4% of phishing pages caught, 0.9% of legitimate pages
   wrongly warned. No benchmark website appears in the training data.
-  5-fold cross-validation (`php training/evaluate.php`): 92.3% accuracy.
+  5-fold cross-validation (`php training/evaluate.php`): 90.0% accuracy.
+  The known-link check below is not part of these numbers.
 
 ## 4. How a page is checked
 
 1. **Extension reads the page.** When a page loads (or its address or text
    changes), `content.js` reads the visible text and sends it with the URL
    to `background.js`, which POSTs both to `api/classify.php`.
-2. **Trusted-site list (address check).** If the page's host is on
+2. **Known phishing link (address check).** If the exact address is on the
+   PhishTank or OpenPhish list of confirmed phishing links (downloaded by
+   `training/refresh_feeds.php`, used only while under 48 hours old), the page
+   is phishing. This runs first, so a reported phishing page hosted on a
+   trusted website is still blocked, and users cannot mark it as safe.
+3. **Trusted-site list (address check).** If the page's host is on
    `backend/config/trusted_domains.txt` (Google, Facebook, Microsoft, UNN,
    JAMB, Nigerian banks, ...), it is safe and the model is skipped. Phishing
    kits copy these sites' login pages word for word, so text alone cannot
    tell the copy from the original. Shared-content hosts such as Google
    Docs/Sites/Forms and OneDrive are excluded and always go to the model.
-3. **Naive Bayes (text check).** Otherwise the first 200 words are
-   preprocessed. Fewer than 20 usable features is *inconclusive*; a phishing
-   posterior of at least 0.99 is *phishing*; anything else is *safe*.
-4. **Logged.** Every verdict is written to `scan_log` (see `audit.php`).
-5. **User's own decision.** If the user earlier marked this exact page as
+4. **Naive Bayes (text check).** Otherwise the first 200 words are
+   preprocessed. Fewer than 20 usable features is *inconclusive*; a
+   calibrated phishing probability of at least 0.70 is *phishing*; anything
+   else is *safe*.
+5. **Logged.** Every verdict is written to `scan_log` (see `audit.php`).
+6. **User's own decision.** If the user earlier marked this exact page as
    safe, the extension shows "Trusted by you" instead of blocking. The
    model's verdict is still logged.
-6. **Warning.** A phishing verdict shows the full-page warning: *Leave*,
+7. **Warning.** A phishing verdict shows the full-page warning: *Leave*,
    *Proceed anyway*, or *I know this page — it's safe*.
 
 ### "I know this page — it's safe"

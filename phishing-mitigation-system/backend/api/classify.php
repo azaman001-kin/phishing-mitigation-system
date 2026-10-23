@@ -5,11 +5,13 @@ require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';
 require_once __DIR__ . '/../src/ScanLogger.php';
 require_once __DIR__ . '/../src/TrustedSites.php';
+require_once __DIR__ . '/../src/KnownPhishingLookup.php';
 
 use App\TextPreprocessor;
 use App\PhishingClassifier;
 use App\ScanLogger;
 use App\TrustedSites;
+use App\KnownPhishingLookup;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -26,9 +28,13 @@ $input    = json_decode($rawInput, true) ?? [];
 $pageText = (string) ($input['page_text'] ?? '');
 $pageUrl  = (string) ($input['page_url'] ?? '');
 
-// Step 1: well-known sites are cleared by address before any text is read.
-// Step 2: everything else goes to the Naive Bayes classifier.
-if ((new TrustedSites(__DIR__ . '/../config/trusted_domains.txt'))->isTrusted($pageUrl)) {
+// Step 1: confirmed phishing links (PhishTank/OpenPhish) are blocked by address.
+// Step 2: well-known sites are cleared by address before any text is read.
+// Step 3: everything else goes to the Naive Bayes classifier.
+$known = (new KnownPhishingLookup(__DIR__ . '/../data/known_phishing'))->lookup($pageUrl);
+if ($known['status'] === 'matched') {
+    $response = ['status' => 'phishing', 'label' => 'phishing', 'confidence' => 1.0, 'source' => 'known_url', 'providers' => $known['providers']];
+} elseif ((new TrustedSites(__DIR__ . '/../config/trusted_domains.txt'))->isTrusted($pageUrl)) {
     $response = ['status' => 'safe', 'label' => 'legitimate', 'confidence' => 1.0, 'source' => 'trusted_list'];
 } else {
     $tokens = (new TextPreprocessor())->preprocess($pageText);
