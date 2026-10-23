@@ -4,10 +4,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';
 require_once __DIR__ . '/../src/ScanLogger.php';
+require_once __DIR__ . '/../src/TrustedSites.php';
 
 use App\TextPreprocessor;
 use App\PhishingClassifier;
 use App\ScanLogger;
+use App\TrustedSites;
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -24,20 +26,31 @@ $input    = json_decode($rawInput, true) ?? [];
 $pageText = (string) ($input['page_text'] ?? '');
 $pageUrl  = (string) ($input['page_url'] ?? '');
 
-$tokens = (new TextPreprocessor())->preprocess($pageText);
-
-if (count($tokens) < 20) {
-    $response = ['status' => 'inconclusive', 'label' => 'inconclusive', 'confidence' => 0.0];
+// Step 1: well-known sites are cleared by address before any text is read.
+// Step 2: everything else goes to the Naive Bayes classifier.
+if ((new TrustedSites(__DIR__ . '/../config/trusted_domains.txt'))->isTrusted($pageUrl)) {
+    $response = ['status' => 'safe', 'label' => 'legitimate', 'confidence' => 1.0, 'source' => 'trusted_list'];
 } else {
-    $modelPath = __DIR__ . '/../training/model/model.json';
-    try {
-        $result = (new PhishingClassifier($modelPath))->classify($tokens);
-        $status = ($result['label'] === 'phishing' && $result['confidence'] >= 0.70) ? 'phishing' : 'safe';
-        $response = ['status' => $status, 'label' => $result['label'], 'confidence' => $result['confidence']];
-    } catch (\RuntimeException $e) {
-        http_response_code(503);
-        echo json_encode(['status' => 'error', 'message' => 'Model not trained yet. Run training/train.php.']);
-        exit;
+    $tokens = (new TextPreprocessor())->preprocess($pageText);
+
+    if (count($tokens) < 20) {
+        $response = ['status' => 'inconclusive', 'label' => 'inconclusive', 'confidence' => 0.0, 'source' => 'model'];
+    } else {
+        $modelPath = __DIR__ . '/../training/model/model.json';
+        try {
+            $result = (new PhishingClassifier($modelPath))->classify($tokens);
+            $isPhishing = $result['label'] === 'phishing' && $result['confidence'] >= PhishingClassifier::WARNING_THRESHOLD;
+            $response = [
+                'status'     => $isPhishing ? 'phishing' : 'safe',
+                'label'      => $result['label'],
+                'confidence' => $result['confidence'],
+                'source'     => 'model',
+            ];
+        } catch (\RuntimeException $e) {
+            http_response_code(503);
+            echo json_encode(['status' => 'error', 'message' => 'Model not trained yet. Run training/train.php.']);
+            exit;
+        }
     }
 }
 

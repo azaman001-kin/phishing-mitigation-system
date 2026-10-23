@@ -6,22 +6,26 @@ declare(strict_types=1);
  * pages that were never used for training: datasets/phreshphish_benchmark.jsonl.gz.
  * None of these pages' websites appear in the training data.
  *
- * Uses the same decision rules as api/classify.php: fewer than 20 features is
- * inconclusive; phishing needs label "phishing" with confidence >= 0.70.
+ * Uses the same decision rules as api/classify.php: trusted-list sites are
+ * safe; fewer than 20 features is inconclusive; phishing needs label
+ * "phishing" with confidence >= PhishingClassifier::WARNING_THRESHOLD.
  *
  * Usage: php training/benchmark.php
  */
 
 require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';
+require_once __DIR__ . '/../src/TrustedSites.php';
 
 use App\TextPreprocessor;
 use App\PhishingClassifier;
+use App\TrustedSites;
 
 ini_set('memory_limit', '1G');
 
 $pre = new TextPreprocessor();
 $classifier = new PhishingClassifier(__DIR__ . '/model/model.json');
+$trusted = new TrustedSites(__DIR__ . '/../config/trusted_domains.txt');
 
 $in = gzopen(__DIR__ . '/datasets/phreshphish_benchmark.jsonl.gz', 'rb');
 $results = [
@@ -32,11 +36,13 @@ $results = [
 while (($line = gzgets($in)) !== false) {
     $row = json_decode($line, true);
     $tokens = $pre->preprocess($row['text']);
-    if (count($tokens) < 20) {
+    if ($trusted->isTrusted($row['url'])) {
+        $status = 'safe';
+    } elseif (count($tokens) < 20) {
         $status = 'inconclusive';
     } else {
         $r = $classifier->classify($tokens);
-        $status = ($r['label'] === 'phishing' && $r['confidence'] >= 0.70) ? 'phishing' : 'safe';
+        $status = ($r['label'] === 'phishing' && $r['confidence'] >= PhishingClassifier::WARNING_THRESHOLD) ? 'phishing' : 'safe';
     }
     $results[$row['label']][$status]++;
 }

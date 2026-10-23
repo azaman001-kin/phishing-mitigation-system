@@ -126,7 +126,7 @@ echo "Dataset Size:        {$totalSamples} documents\n";
 echo "  - Phishing:        " . count($phishingList) . " samples\n";
 echo "  - Legitimate:      " . count($legitList) . " samples\n";
 echo "Validation Scheme:   {$kFolds}-Fold Stratified Cross Validation\n";
-echo "Decision Threshold:  Confidence >= 0.70 for Phishing verdict\n";
+echo "Decision Threshold:  Confidence >= " . PhishingClassifier::WARNING_THRESHOLD . " for Phishing verdict\n";
 echo "----------------------------------------------------------------------\n";
 
 for ($fold = 0; $fold < $kFolds; $fold++) {
@@ -162,8 +162,8 @@ for ($fold = 0; $fold < $kFolds; $fold++) {
         $elapsed = (microtime(true) - $start) * 1000; // ms
         $latencies[] = $elapsed;
 
-        // Apply Chapter 3 threshold: Phishing if label == phishing AND confidence >= 0.70
-        $verdict = ($result['label'] === 'phishing' && $result['confidence'] >= 0.70) ? 'phishing' : 'legitimate';
+        // Same threshold as api/classify.php
+        $verdict = ($result['label'] === 'phishing' && $result['confidence'] >= PhishingClassifier::WARNING_THRESHOLD) ? 'phishing' : 'legitimate';
 
         if ($testDoc['true_label'] === 'phishing') {
             if ($verdict === 'phishing') {
