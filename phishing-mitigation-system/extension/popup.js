@@ -103,6 +103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (detailClass) {
       detailClass.textContent = record.source === 'trusted_list' ? 'TRUSTED SITE'
         : record.source === 'known_url' ? 'KNOWN PHISHING'
+        : record.source === 'trusted_site_form' ? 'POSSIBLY HACKED'
         : (verdictNames[rawStatus] || rawStatus.toUpperCase());
       detailClass.className = `telemetry-val ${rawStatus}`;
     }
@@ -110,7 +111,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // List decisions are not predictions, so they have no percentage.
     if (detailConfidence) {
       detailConfidence.textContent = record.source === 'known_url' ? 'Confirmed list'
-        : record.source === 'trusted_list' ? 'Trusted list' : confPctStr;
+        : record.source === 'trusted_list' ? 'Trusted list'
+        : record.source === 'trusted_site_form' ? 'Form check' : confPctStr;
     }
 
     if (detailLength) {
@@ -123,7 +125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Configure Confidence Gauge Bar
     if (confidenceMeter && confidenceBar && confidencePctLabel) {
-      if ((record.status === 'phishing' || record.status === 'safe') && record.source !== 'trusted_list' && record.source !== 'known_url') {
+      if ((record.status === 'phishing' || record.status === 'safe') && !['trusted_list', 'known_url', 'trusted_site_form'].includes(record.source)) {
         confidenceMeter.style.display = 'flex';
         confidencePctLabel.textContent = confPctStr;
         confidenceBar.style.width = `${Math.min(100, Math.max(5, confScore * 100))}%`;
@@ -138,6 +140,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       statusIcon.innerHTML = ICONS.phishing;
       statusHeading.textContent = 'Known Phishing Link';
       statusDescription.textContent = `This address is on the ${(record.providers || ['PhishTank', 'OpenPhish']).join(' / ')} list of confirmed phishing websites.`;
+      if (liveDot) liveDot.style.background = 'var(--threat)';
+    } else if (record.status === 'phishing' && record.source === 'trusted_site_form') {
+      statusCard.className = 'status-card phishing';
+      statusIcon.innerHTML = ICONS.phishing;
+      statusHeading.textContent = 'Trusted Site May Be Hacked';
+      statusDescription.textContent = `This website is on the trusted list, but its login form sends your password to ${record.form_destination}, a different website.`;
       if (liveDot) liveDot.style.background = 'var(--threat)';
     } else if (record.status === 'phishing') {
       statusCard.className = 'status-card phishing';

@@ -107,6 +107,16 @@ can test it.
    kits copy these sites' login pages word for word, so text alone cannot
    tell the copy from the original. Shared-content hosts such as Google
    Docs/Sites/Forms and OneDrive are excluded and always go to the model.
+   **A trusted site is not unchecked:** the extension also sends where the
+   page's password or card forms submit (never what is typed). If any of them
+   sends data to a website outside the trusted list, or by e-mail, the page is
+   blocked as *Possibly Hacked Site*: a hacked page on a trusted site usually
+   sends stolen passwords to the attacker's own server, while a real login
+   page sends them to its own site or a trusted sign-in provider. The check
+   reruns if a form's destination changes after the page loads. It cannot see
+   an attacker who collects passwords on the same site, or sends them with
+   scripts instead of the form; reported pages are then caught by step 2, and
+   removing the domain from `trusted_domains.txt` protects every user at once.
 4. **Naive Bayes (text check).** Otherwise the first 200 words are
    preprocessed. Fewer than 20 usable features is *inconclusive*; a
    calibrated phishing probability of at least 0.70 is *phishing*; anything
@@ -117,6 +127,16 @@ can test it.
    model's verdict is still logged.
 7. **Warning.** A phishing verdict shows the full-page warning: *Leave*,
    *Proceed anyway*, or *I know this page — it's safe*.
+
+### Demo: a hacked trusted site
+
+`trusted-demo.localhost` is on the trusted list for demos only (browsers send
+every `*.localhost` address to your own computer). Open
+`http://trusted-demo.localhost/testbench/hacked_trusted_site.html` (add the
+port if your server uses one, e.g. `:8000`): it looks like the UNN login but
+its form sends the password to `collect-passwords.example`, so it is blocked
+as *Possibly Hacked Site*. `unn_legitimate_login.html` on the same address is
+trusted and not blocked.
 
 ### "I know this page — it's safe"
 

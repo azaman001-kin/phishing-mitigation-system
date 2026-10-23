@@ -23,6 +23,7 @@
       this.currentUrl = window.location.href;
       this.lastScannedUrl = '';
       this.lastScannedText = '';
+      this.lastFormKey = '';
       this.scanInProgress = false;
       this.mutationTimeout = null;
     }
@@ -38,9 +39,32 @@
     }
 
     /**
+     * Where the page's password or card forms send their data (absolute URLs).
+     * Only destinations are read, never what the user types. The backend uses
+     * them to spot a hacked page on a trusted site sending passwords elsewhere.
+     */
+    extractFormTargets() {
+      const targets = new Set();
+      for (const form of document.querySelectorAll('form')) {
+        if (!form.querySelector('input[type="password" i], input[autocomplete^="cc-" i]')) continue;
+        // getAttribute, not form.action: an <input name="action"> can hide the property.
+        const destinations = [form.getAttribute('action') || '',
+          ...Array.from(form.querySelectorAll('[formaction]'), (el) => el.getAttribute('formaction') || '')];
+        for (const destination of destinations) {
+          try {
+            targets.add(new URL(destination || window.location.href, document.baseURI).href);
+          } catch (e) {
+            // unparseable destination: ignore
+          }
+        }
+      }
+      return Array.from(targets).slice(0, 20);
+    }
+
+    /**
      * Passes the extracted text to the BackgroundWorker via chrome.runtime.sendMessage()
      */
-    sendToBackend(text, url, callback) {
+    sendToBackend(text, url, callback, formTargets = []) {
       if (this.scanInProgress) {
         if (callback) callback({ status: 'in_progress' });
         return;
@@ -52,6 +76,7 @@
           type: 'SCAN_PAGE',
           pageText: text,
           pageUrl: url,
+          formTargets,
         },
         (response) => {
           this.scanInProgress = false;
@@ -89,18 +114,21 @@
     executeScan(force = false, callback = null) {
       const activeUrl = window.location.href;
       const text = this.extractText();
+      const formTargets = this.extractFormTargets();
+      const formKey = formTargets.join('\n');
 
-      // Skip duplicate scan if URL and content haven't changed, unless forced
-      if (!force && activeUrl === this.lastScannedUrl && text === this.lastScannedText) {
+      // Skip duplicate scan if URL, content and form destinations haven't changed, unless forced
+      if (!force && activeUrl === this.lastScannedUrl && text === this.lastScannedText && formKey === this.lastFormKey) {
         if (callback) callback({ status: 'cached', url: activeUrl });
         return;
       }
 
       this.lastScannedUrl = activeUrl;
       this.lastScannedText = text;
+      this.lastFormKey = formKey;
       this.currentUrl = activeUrl;
 
-      this.sendToBackend(text, activeUrl, callback);
+      this.sendToBackend(text, activeUrl, callback, formTargets);
     }
 
     /**
@@ -237,21 +265,24 @@
      */
     describeWarningSource(overlay, result) {
       const known = result.source === 'known_url';
+      const hacked = result.source === 'trusted_site_form';
       const subtitle = overlay.querySelector('.pw-subtitle');
       const classification = overlay.querySelector('.pw-danger');
       const trustBtn = overlay.querySelector('#pw-trust-btn');
       if (subtitle) {
         subtitle.textContent = known
           ? `This address is on the ${(result.providers || ['PhishTank', 'OpenPhish']).join(' / ')} list of confirmed phishing websites.`
-          : 'Real-time Bayesian content inspection detected deceptive patterns, urgency coercion, or credential-harvesting indicators on this page.';
+          : hacked
+            ? `This is a trusted website, but this page's login form sends your password to ${result.form_destination}, a different website. The site may have been hacked.`
+            : 'Real-time Bayesian content inspection detected deceptive patterns, urgency coercion, or credential-harvesting indicators on this page.';
       }
-      if (classification) classification.textContent = known ? 'Known Phishing Link' : 'Phishing Detected';
+      if (classification) classification.textContent = known ? 'Known Phishing Link' : hacked ? 'Possibly Hacked Site' : 'Phishing Detected';
       // A list match is a confirmed report, not a prediction, so it has no percentage.
       const scoreLabel = overlay.querySelectorAll('.pw-metric-label')[1];
-      if (scoreLabel) scoreLabel.textContent = known ? 'Evidence' : 'Confidence Score';
-      if (known) {
+      if (scoreLabel) scoreLabel.textContent = known || hacked ? 'Evidence' : 'Confidence Score';
+      if (known || hacked) {
         const scoreValue = overlay.querySelector('.pw-confidence');
-        if (scoreValue) scoreValue.textContent = 'Confirmed report';
+        if (scoreValue) scoreValue.textContent = known ? 'Confirmed report' : 'Password sent off-site';
       }
       if (trustBtn) trustBtn.hidden = known;
     }
@@ -311,6 +342,7 @@
      */
     setupDomObserver() {
       if (!window.MutationObserver) return;
+      const OBSERVE = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['action', 'formaction', 'type'] };
 
       const observer = new MutationObserver((mutations) => {
         // Debounce mutations so we don't spam the classifier during rapid rendering
@@ -320,19 +352,21 @@
 
         this.mutationTimeout = setTimeout(() => {
           const currentText = this.extractText();
-          // Re-scan if significant text appeared or changed (>40 characters difference)
-          if (Math.abs(currentText.length - this.lastScannedText.length) > 40) {
+          // Re-scan if significant text appeared or changed (>40 characters difference),
+          // or a password form now sends its data somewhere else
+          if (Math.abs(currentText.length - this.lastScannedText.length) > 40
+              || this.extractFormTargets().join('\n') !== this.lastFormKey) {
             this.executeScan(false);
           }
         }, 600);
       });
 
       if (document.body) {
-        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        observer.observe(document.body, OBSERVE);
       } else {
         document.addEventListener('DOMContentLoaded', () => {
           if (document.body) {
-            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            observer.observe(document.body, OBSERVE);
           }
         });
       }

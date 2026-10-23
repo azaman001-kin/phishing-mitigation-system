@@ -70,6 +70,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     const pageUrl = message.pageUrl || (sender.tab ? sender.tab.url : '');
     const pageText = message.pageText || '';
+    const formTargets = Array.isArray(message.formTargets) ? message.formTargets : [];
 
     if (MOCK_MODE) {
       const mock = { status: 'safe', label: 'legitimate', confidence: 0.12 };
@@ -77,14 +78,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    fetchVerdict(primaryEndpoint, pageText, pageUrl)
+    fetchVerdict(primaryEndpoint, pageText, pageUrl, formTargets)
       .then((data) => finishScan(tabId, pageUrl, pageText, data, sendResponse))
       .catch(async (err) => {
         console.warn(`Primary endpoint [${primaryEndpoint}] failed. Trying fallbacks...`, err);
         for (const endpoint of API_ENDPOINTS) {
           if (endpoint === primaryEndpoint) continue;
           try {
-            const data = await fetchVerdict(endpoint, pageText, pageUrl);
+            const data = await fetchVerdict(endpoint, pageText, pageUrl, formTargets);
             primaryEndpoint = endpoint; // remember working endpoint
             await finishScan(tabId, pageUrl, pageText, data, sendResponse);
             return;
@@ -181,11 +182,11 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
   });
 });
 
-async function fetchVerdict(endpoint, pageText, pageUrl) {
+async function fetchVerdict(endpoint, pageText, pageUrl, formTargets = []) {
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ page_text: pageText, page_url: pageUrl }),
+    body: JSON.stringify({ page_text: pageText, page_url: pageUrl, form_targets: formTargets }),
   });
 
   if (!res.ok) {

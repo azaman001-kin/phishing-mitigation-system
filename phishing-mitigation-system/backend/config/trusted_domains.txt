@@ -115,3 +115,7 @@ legit.ng
 !assets.adobe.com
 !documents.adobe.com
 !teams.live.com
+
+# Demo only: lets the test bench show a "hacked trusted site" on your own computer.
+# Browsers send every *.localhost address to this machine, so it matches no real website.
+trusted-demo.localhost
