@@ -18,6 +18,8 @@ use App\PhishingClassifier;
 
 $pre = new TextPreprocessor();
 
+ini_set('memory_limit', '3G');
+
 function loadDataset(TextPreprocessor $pre): array
 {
     $dataset = [];
@@ -30,7 +32,7 @@ function loadDataset(TextPreprocessor $pre): array
             $dataset[] = [
                 'filename' => basename($file),
                 'true_label' => 'phishing',
-                'tokens' => $pre->preprocess($content),
+                'tokens' => array_values(array_unique($pre->preprocess($content))),
             ];
         }
     }
@@ -41,7 +43,7 @@ function loadDataset(TextPreprocessor $pre): array
             $dataset[] = [
                 'filename' => basename($file),
                 'true_label' => 'legitimate',
-                'tokens' => $pre->preprocess($content),
+                'tokens' => array_values(array_unique($pre->preprocess($content))),
             ];
         }
     }
@@ -52,30 +54,34 @@ function loadDataset(TextPreprocessor $pre): array
 function trainFoldModel(array $trainSamples, string $tmpPath): void
 {
     $counts = ['phishing' => [], 'legitimate' => []];
-    $classTotals = ['phishing' => 0.0, 'legitimate' => 0.0];
-    $vocab = [];
     $classDocCounts = ['phishing' => 0, 'legitimate' => 0];
 
     foreach ($trainSamples as $sample) {
         $class = $sample['true_label'];
         $classDocCounts[$class]++;
-        $unique = array_unique($sample['tokens']);
-        foreach ($unique as $token) {
-            $counts[$class][$token] = ($counts[$class][$token] ?? 0.0) + 1.0;
-            $classTotals[$class] += 1.0;
-            $vocab[$token] = true;
+        foreach ($sample['tokens'] as $token) {
+            $counts[$class][$token] = ($counts[$class][$token] ?? 0) + 1;
         }
     }
 
+    // Same rules as train.php: drop rare features, per-class Laplace denominators
+    $vocab = [];
+    foreach ($counts['phishing'] + $counts['legitimate'] as $token => $_) {
+        if (($counts['phishing'][$token] ?? 0) + ($counts['legitimate'][$token] ?? 0) >= 3) {
+            $vocab[$token] = true;
+        }
+    }
+    $classTotals = [];
+    foreach (['phishing', 'legitimate'] as $class) {
+        $counts[$class] = array_intersect_key($counts[$class], $vocab);
+        $classTotals[$class] = (float) array_sum($counts[$class]);
+    }
+
     $totalDocs = count($trainSamples);
-    $avgTotal = ($classTotals['phishing'] + $classTotals['legitimate']) / 2.0;
 
     $model = [
         'counts' => $counts,
-        'class_totals' => [
-            'phishing' => $avgTotal,
-            'legitimate' => $avgTotal,
-        ],
+        'class_totals' => $classTotals,
         'vocab' => $vocab,
         'vocab_size' => count($vocab),
         'priors' => [

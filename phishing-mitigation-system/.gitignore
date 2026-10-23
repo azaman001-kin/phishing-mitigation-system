@@ -1,2 +1,5 @@
 /backend/training/model/
 .env
+
+# Real pages written by training/import_dataset.php (source: training/datasets/)
+/backend/training/corpus/*/pp_*.txt

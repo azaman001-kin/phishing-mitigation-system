@@ -15,14 +15,20 @@ can test it.
 3. Import the schema:
    - Open HeidiSQL (Laragon tray icon → MySQL → HeidiSQL) or phpMyAdmin.
    - Run `database/schema.sql`.
-4. Add training text files to `backend/training/corpus/phishing/*.txt`
-   and `backend/training/corpus/legitimate/*.txt` (3 samples of each are
-   included so you can test the pipeline immediately — replace/expand
-   with 60-100+ real files per class before your evaluation chapter).
-5. Train the model:
+4. A trained model (`backend/training/model/model.json`) is included, so the
+   backend works straight away. To retrain it, first write the real web pages
+   from `backend/training/datasets/` into the corpus folders (next to the
+   hand-written samples), then train:
    ```
    cd C:\laragon\www\backend
+   php training/import_dataset.php
    php training/train.php
+   ```
+5. Measure it on 2,210 real pages it has never seen (independent test), and
+   with 5-fold cross-validation on the training corpus:
+   ```
+   php training/benchmark.php
+   php training/evaluate.php
    ```
 6. Sanity-check it before touching the extension or database:
    ```
@@ -56,11 +62,19 @@ can test it.
 - Classification is a self-implemented smoothed Naive Bayes rather than
   calling php-ml's `NaiveBayes::predict()` directly, because that method
   only returns a label, not the confidence score the 0.70 threshold needs.
-  It implements the exact formulas in Section 3.4.6.
+  It implements the exact formulas in Section 3.4.6: each class uses its own
+  feature total in the Laplace denominator.
+- Training data: 20,456 real web pages from the PhreshPhish dataset
+  (https://huggingface.co/datasets/phreshphish/phreshphish, CC-BY-4.0, for
+  anti-phishing research) plus the 115 hand-written samples. Features seen
+  in fewer than 3 pages are dropped, and only the first 200 words of a page
+  are used.
+- Independent benchmark (`php training/benchmark.php`): 87.6% accuracy,
+  88.5% precision, 70.4% of phishing pages caught, 4.3% of legitimate pages
+  wrongly warned. No benchmark website appears in the training data.
 
 ## 4. Next steps
 
-- Replace the sample corpus with a real one (60-100+ files per class).
 - Tighten `Access-Control-Allow-Origin` in `api/classify.php` before final
   demo (currently `*` for ease of local testing).
 - Add extension icons to `extension/icons/` and reference them in

@@ -7,63 +7,58 @@ use App\TextPreprocessor;
 
 $pre = new TextPreprocessor();
 
-function loadDocs(string $dir, TextPreprocessor $pre): array
-{
-    $docs = [];
-    foreach (glob($dir . '/*.txt') as $file) {
+ini_set('memory_limit', '2G');
+
+// Features seen in fewer documents than this are dropped: they are too rare to
+// carry reliable evidence and would bloat the model file.
+const MIN_DOC_FREQ = 3;
+
+$counts      = ['phishing' => [], 'legitimate' => []];
+$classTotals = ['phishing' => 0.0, 'legitimate' => 0.0];
+$docCounts   = ['phishing' => 0, 'legitimate' => 0];
+
+// Feature extraction: binarized document occurrences, one file at a time
+foreach (['phishing', 'legitimate'] as $class) {
+    foreach (glob(__DIR__ . "/corpus/{$class}/*.txt") as $file) {
         $content = file_get_contents($file);
-        if ($content !== false && trim($content) !== '') {
-            $docs[] = $pre->preprocess($content);
+        if ($content === false || trim($content) === '') {
+            continue;
+        }
+        $docCounts[$class]++;
+        foreach (array_unique($pre->preprocess($content)) as $token) {
+            $counts[$class][$token] = ($counts[$class][$token] ?? 0) + 1;
         }
     }
-    return $docs;
 }
 
-$phishingDir   = __DIR__ . '/corpus/phishing';
-$legitimateDir = __DIR__ . '/corpus/legitimate';
-
-$phishing   = loadDocs($phishingDir, $pre);
-$legitimate = loadDocs($legitimateDir, $pre);
-
-if (count($phishing) === 0 || count($legitimate) === 0) {
+if ($docCounts['phishing'] === 0 || $docCounts['legitimate'] === 0) {
     fwrite(STDERR, "Need at least one .txt file in both corpus/phishing and corpus/legitimate.\n");
     exit(1);
 }
 
-$counts      = ['phishing' => [], 'legitimate' => []];
-$classTotals = ['phishing' => 0.0, 'legitimate' => 0.0];
-$vocab       = [];
-
-// Feature extraction: Binarized document occurrences to eliminate length distortion
-foreach (['phishing' => $phishing, 'legitimate' => $legitimate] as $class => $docs) {
-    foreach ($docs as $tokens) {
-        $unique = array_unique($tokens);
-        foreach ($unique as $token) {
-            $counts[$class][$token] = ($counts[$class][$token] ?? 0.0) + 1.0;
-            $classTotals[$class] += 1.0;
-            $vocab[$token] = true;
-        }
+$vocab = [];
+foreach ($counts['phishing'] + $counts['legitimate'] as $token => $_) {
+    $df = ($counts['phishing'][$token] ?? 0) + ($counts['legitimate'][$token] ?? 0);
+    if ($df >= MIN_DOC_FREQ) {
+        $vocab[$token] = true;
     }
 }
+foreach (['phishing', 'legitimate'] as $class) {
+    $counts[$class] = array_intersect_key($counts[$class], $vocab);
+    $classTotals[$class] = (float) array_sum($counts[$class]);
+}
 
-$total = count($phishing) + count($legitimate);
-
-// Equalize Laplace denominator totals across classes to eliminate length bias
-$avgTotal = ($classTotals['phishing'] + $classTotals['legitimate']) / 2.0;
-$balancedTotals = [
-    'phishing'   => $avgTotal,
-    'legitimate' => $avgTotal,
-];
+$total = $docCounts['phishing'] + $docCounts['legitimate'];
 
 $model = [
     'counts'       => $counts,
-    'class_totals' => $balancedTotals,
-    'raw_totals'   => $classTotals,
+    // Each class uses its own feature total as the Laplace denominator (Section 3.4.6)
+    'class_totals' => $classTotals,
     'vocab'        => $vocab,
     'vocab_size'   => count($vocab),
     'priors'       => [
-        'phishing'   => count($phishing) / $total,
-        'legitimate' => count($legitimate) / $total,
+        'phishing'   => $docCounts['phishing'] / $total,
+        'legitimate' => $docCounts['legitimate'] / $total,
     ],
     'trained_at'   => date('c'),
     'sample_count' => $total,
@@ -73,14 +68,14 @@ $modelDir = __DIR__ . '/model';
 if (!is_dir($modelDir)) {
     mkdir($modelDir, 0755, true);
 }
-file_put_contents($modelDir . '/model.json', json_encode($model, JSON_PRETTY_PRINT));
+file_put_contents($modelDir . '/model.json', json_encode($model));
 
 echo "===============================================================\n";
 echo " Phishing Mitigation System — Optimized Naive Bayes Trainer   \n";
 echo "===============================================================\n";
 echo "Total Training Documents: {$total}\n";
-echo "  - Phishing Samples:     " . count($phishing) . " (" . round($model['priors']['phishing'] * 100, 1) . "%)\n";
-echo "  - Legitimate Samples:   " . count($legitimate) . " (" . round($model['priors']['legitimate'] * 100, 1) . "%)\n";
+echo "  - Phishing Samples:     " . $docCounts['phishing'] . " (" . round($model['priors']['phishing'] * 100, 1) . "%)\n";
+echo "  - Legitimate Samples:   " . $docCounts['legitimate'] . " (" . round($model['priors']['legitimate'] * 100, 1) . "%)\n";
 echo "Vocabulary Size:          " . count($vocab) . " unique features (unigrams & bigrams)\n";
 echo "Total Document Features:  Phishing=" . (int)$classTotals['phishing'] . ", Legitimate=" . (int)$classTotals['legitimate'] . "\n\n";
 
