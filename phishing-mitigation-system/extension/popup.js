@@ -46,6 +46,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const detailLength = document.getElementById('detailLength');
   const detailUrl = document.getElementById('detailUrl');
   const rescanBtn = document.getElementById('rescanBtn');
+  const trustActions = document.getElementById('trustActions');
+  const trustBtn = document.getElementById('trustBtn');
+  const trustNote = document.getElementById('trustNote');
 
   let activeTab = null;
 
@@ -58,7 +61,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn('Could not query active tab:', e);
   }
 
+  // Which correction the popup offers for the shown verdict: 'trust', 'untrust' or none
+  let trustAction = null;
+
+  function renderTrustActions(record) {
+    trustAction = null;
+    if (record && record.status === 'phishing') {
+      trustAction = 'trust';
+      trustBtn.textContent = 'Mark this page as safe';
+      trustNote.textContent = 'Only if you are sure. It will not be blocked again in this browser, and its text is sent to the project team for review.';
+    } else if (record && record.status === 'user_trusted') {
+      trustAction = 'untrust';
+      trustBtn.textContent = 'Stop trusting this page';
+      trustNote.textContent = 'The page will be scanned again and blocked if the model still flags it.';
+    }
+    trustBtn.disabled = false;
+    trustActions.style.display = trustAction ? 'flex' : 'none';
+  }
+
   function renderRecord(record, fallbackUrl) {
+    renderTrustActions(record);
     if (!record) {
       statusCard.className = 'status-card idle';
       statusIcon.innerHTML = ICONS.idle;
@@ -77,8 +99,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     // Verdict Pill
     const rawStatus = (record.status || record.label || 'unknown').toLowerCase();
+    const verdictNames = { user_trusted: 'TRUSTED BY YOU' };
     if (detailClass) {
-      detailClass.textContent = rawStatus.toUpperCase();
+      detailClass.textContent = record.source === 'trusted_list' ? 'TRUSTED SITE' : (verdictNames[rawStatus] || rawStatus.toUpperCase());
       detailClass.className = `telemetry-val ${rawStatus}`;
     }
 
@@ -96,7 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Configure Confidence Gauge Bar
     if (confidenceMeter && confidenceBar && confidencePctLabel) {
-      if (record.status === 'phishing' || record.status === 'safe') {
+      if ((record.status === 'phishing' || record.status === 'safe') && record.source !== 'trusted_list') {
         confidenceMeter.style.display = 'flex';
         confidencePctLabel.textContent = confPctStr;
         confidenceBar.style.width = `${Math.min(100, Math.max(5, confScore * 100))}%`;
@@ -112,6 +135,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       statusHeading.textContent = 'Deceptive Site Intercepted';
       statusDescription.textContent = 'High probability of credential harvesting or psychological deception.';
       if (liveDot) liveDot.style.background = 'var(--threat)';
+    } else if (record.status === 'user_trusted') {
+      statusCard.className = 'status-card user_trusted';
+      statusIcon.innerHTML = ICONS.safe;
+      statusHeading.textContent = 'Trusted by You';
+      statusDescription.textContent = `You marked this page as safe. The model's verdict was phishing (${confPctStr}), so it is not blocked in this browser.`;
+      if (liveDot) liveDot.style.background = 'var(--safe)';
+    } else if (record.status === 'safe' && record.source === 'trusted_list') {
+      statusCard.className = 'status-card safe';
+      statusIcon.innerHTML = ICONS.safe;
+      statusHeading.textContent = 'Trusted Website';
+      statusDescription.textContent = 'This site is on the list of well-known websites, so it is cleared by its address.';
+      if (liveDot) liveDot.style.background = 'var(--safe)';
     } else if (record.status === 'safe') {
       statusCard.className = 'status-card safe';
       statusIcon.innerHTML = ICONS.safe;
@@ -185,6 +220,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
+
+  trustBtn.addEventListener('click', () => {
+    if (!activeTab || !activeTab.id || !trustAction) return;
+    trustBtn.disabled = true;
+    const type = trustAction === 'trust' ? 'TRUST_PAGE' : 'UNTRUST_PAGE';
+    chrome.runtime.sendMessage({ type, tabId: activeTab.id }, () => {
+      void chrome.runtime.lastError;
+      const key = `scan_tab_${activeTab.id}`;
+      chrome.storage.session.get([key], (res) => renderRecord(res[key], activeTab.url));
+    });
+  });
 
   // Rescan button click handler
   rescanBtn.addEventListener('click', () => {

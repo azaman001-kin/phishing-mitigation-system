@@ -25,6 +25,44 @@ const API_ENDPOINTS = [
 let primaryEndpoint = API_ENDPOINTS[0];
 const MOCK_MODE = false;
 
+// Pages the user marked as safe, kept in this browser only: { pageKey: { url, at } }
+const TRUSTED_PAGES = 'trusted_pages';
+
+/** One trusted entry per page: scheme + host + path, ignoring ?query and #hash. */
+function pageKey(url) {
+  try {
+    const u = new URL(url);
+    return u.origin + u.pathname;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function getTrustedPages() {
+  const res = await chrome.storage.local.get(TRUSTED_PAGES);
+  return res[TRUSTED_PAGES] || {};
+}
+
+/** A page the user trusted is shown as "Trusted by you"; the model's verdict is kept alongside. */
+async function applyUserTrust(data, pageUrl) {
+  if (data.status !== 'phishing') return data;
+  const key = pageKey(pageUrl);
+  const trusted = key ? (await getTrustedPages())[key] : null;
+  return trusted ? { ...data, status: 'user_trusted', model_status: 'phishing', trusted_at: trusted.at } : data;
+}
+
+async function finishScan(tabId, pageUrl, pageText, data, sendResponse) {
+  const result = await applyUserTrust(data, pageUrl);
+  updateBadge(tabId, result.status);
+  saveScanRecord(tabId, {
+    ...result,
+    url: pageUrl,
+    textLength: pageText.length,
+    scannedAt: Date.now(),
+  });
+  sendResponse(result);
+}
+
 // 1. Message listener from ContentScript & Popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'SCAN_PAGE') {
@@ -34,54 +72,55 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (MOCK_MODE) {
       const mock = { status: 'safe', label: 'legitimate', confidence: 0.12 };
-      updateBadge(tabId, mock.status);
-      saveScanRecord(tabId, { ...mock, url: pageUrl, textLength: pageText.length, scannedAt: Date.now() });
-      sendResponse(mock);
+      finishScan(tabId, pageUrl, pageText, mock, sendResponse);
       return true;
     }
 
     fetchVerdict(primaryEndpoint, pageText, pageUrl)
-      .then((data) => {
-        updateBadge(tabId, data.status);
-        saveScanRecord(tabId, {
-          ...data,
-          url: pageUrl,
-          textLength: pageText.length,
-          scannedAt: Date.now(),
-        });
-        sendResponse(data);
-      })
+      .then((data) => finishScan(tabId, pageUrl, pageText, data, sendResponse))
       .catch(async (err) => {
         console.warn(`Primary endpoint [${primaryEndpoint}] failed. Trying fallbacks...`, err);
-        let success = false;
         for (const endpoint of API_ENDPOINTS) {
           if (endpoint === primaryEndpoint) continue;
           try {
             const data = await fetchVerdict(endpoint, pageText, pageUrl);
             primaryEndpoint = endpoint; // remember working endpoint
-            updateBadge(tabId, data.status);
-            saveScanRecord(tabId, {
-              ...data,
-              url: pageUrl,
-              textLength: pageText.length,
-              scannedAt: Date.now(),
-            });
-            sendResponse(data);
-            success = true;
-            break;
+            await finishScan(tabId, pageUrl, pageText, data, sendResponse);
+            return;
           } catch (e) {
             // continue fallback loop
           }
         }
 
-        if (!success) {
-          console.error('All backend classification endpoints unreachable.');
-          updateBadge(tabId, 'error');
-          sendResponse({ status: 'error', message: 'Backend unreachable' });
-        }
+        console.error('All backend classification endpoints unreachable.');
+        updateBadge(tabId, 'error');
+        sendResponse({ status: 'error', message: 'Backend unreachable' });
       });
 
     return true; // Keep message channel open for async response
+  }
+
+  // "This page is safe": from the warning overlay (its own tab) or the popup (names the tab)
+  if (message.type === 'TRUST_PAGE') {
+    const tabId = Number.isInteger(message.tabId) ? message.tabId : (sender.tab ? sender.tab.id : null);
+    trustPage(tabId)
+      .then(sendResponse)
+      .catch((err) => {
+        console.error('Could not trust page:', err);
+        sendResponse({ status: 'error', message: err.message });
+      });
+    return true;
+  }
+
+  // "Stop trusting this page" from the popup: forget the decision and scan again
+  if (message.type === 'UNTRUST_PAGE') {
+    untrustPage(message.tabId)
+      .then(sendResponse)
+      .catch((err) => {
+        console.error('Could not stop trusting page:', err);
+        sendResponse({ status: 'error', message: err.message });
+      });
+    return true;
   }
 
   // Popup requesting an immediate rescan of the active tab
@@ -155,12 +194,80 @@ async function fetchVerdict(endpoint, pageText, pageUrl) {
   return await res.json();
 }
 
+async function trustPage(tabId) {
+  if (!Number.isInteger(tabId)) throw new Error('No tab to trust');
+  const storeKey = `scan_tab_${tabId}`;
+  const record = (await chrome.storage.session.get(storeKey))[storeKey];
+  const key = record ? pageKey(record.url) : null;
+  if (!key || record.status !== 'phishing') throw new Error('This tab has no phishing warning to correct');
+
+  // Remember the decision first, so it works even when the backend is offline.
+  const trusted = await getTrustedPages();
+  trusted[key] = { url: record.url, at: Date.now() };
+  await chrome.storage.local.set({ [TRUSTED_PAGES]: trusted });
+
+  const updated = { ...record, status: 'user_trusted', model_status: 'phishing', trusted_at: trusted[key].at };
+  saveScanRecord(tabId, updated);
+  updateBadge(tabId, updated.status);
+  chrome.tabs.sendMessage(tabId, { type: 'APPLY_TRUST' }, () => void chrome.runtime.lastError);
+
+  const reported = await sendMistakeReport(tabId, record);
+  return { status: 'trusted', reported };
+}
+
+async function untrustPage(tabId) {
+  if (!Number.isInteger(tabId)) throw new Error('No tab given');
+  const storeKey = `scan_tab_${tabId}`;
+  const record = (await chrome.storage.session.get(storeKey))[storeKey];
+  const key = record ? pageKey(record.url) : null;
+  if (!key) throw new Error('No scanned page in this tab');
+
+  const trusted = await getTrustedPages();
+  delete trusted[key];
+  await chrome.storage.local.set({ [TRUSTED_PAGES]: trusted });
+
+  const scan = await new Promise((resolve) => {
+    chrome.tabs.sendMessage(tabId, { type: 'FORCE_RESCAN' }, (response) => {
+      resolve(chrome.runtime.lastError ? null : response);
+    });
+  });
+  return { status: 'untrusted', scan };
+}
+
+/** Sends the page to api/report.php for the team to review. Returns true when stored. */
+async function sendMistakeReport(tabId, record) {
+  const pageText = await new Promise((resolve) => {
+    chrome.tabs.sendMessage(tabId, { type: 'GET_PAGE_TEXT' }, (response) => {
+      resolve(chrome.runtime.lastError || !response ? '' : String(response.text || ''));
+    });
+  });
+  try {
+    const res = await fetch(primaryEndpoint.replace(/classify\.php$/, 'report.php'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        page_url: record.url,
+        page_text: pageText.slice(0, 20000),
+        model_label: record.label || 'phishing',
+        model_confidence: Number(record.confidence) || 0,
+      }),
+    });
+    return res.ok && (await res.json()).status === 'recorded';
+  } catch (e) {
+    console.warn('Mistake report not sent:', e);
+    return false;
+  }
+}
+
 function updateBadge(tabId, status) {
   if (tabId === null || tabId === undefined) return;
 
   if (status === 'phishing') {
     chrome.action.setBadgeText({ tabId, text: 'WARN' });
     chrome.action.setBadgeBackgroundColor({ tabId, color: '#DC2626' }); // Vivid Red
+  } else if (status === 'user_trusted') {
+    chrome.action.setBadgeText({ tabId, text: 'OK' });
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#16A34A' });
   } else if (status === 'safe') {
     chrome.action.setBadgeText({ tabId, text: 'SAFE' });
     chrome.action.setBadgeBackgroundColor({ tabId, color: '#16A34A' }); // Crisp Green

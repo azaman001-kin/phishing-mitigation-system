@@ -188,6 +188,49 @@
       border-color: var(--threat-border);
     }
 
+    .status-card.user_trusted {
+      background: var(--safe-bg);
+      border-color: var(--safe-border);
+    }
+
+    .trust-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .trust-btn {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border-focus);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .trust-btn:hover {
+      background: var(--surface-elevated);
+    }
+
+    .trust-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .trust-note {
+      font-size: 10px;
+      line-height: 1.4;
+      color: var(--text-faint);
+    }
+
+    .telemetry-val.user_trusted {
+      color: var(--safe);
+    }
+
     .status-card.inconclusive {
       background: var(--inconclusive-bg);
       border-color: var(--inconclusive-border);
@@ -437,6 +480,11 @@
       <div class="confidence-meter-track">
         <div class="confidence-meter-fill" id="confidenceBar"></div>
       </div>
+    </div>
+
+    <div class="trust-actions" id="trustActions" style="display: none;">
+      <button id="trustBtn" class="trust-btn" type="button"></button>
+      <div class="trust-note" id="trustNote"></div>
     </div>
   </div>
 

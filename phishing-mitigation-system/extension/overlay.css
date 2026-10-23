@@ -201,3 +201,70 @@
   color: var(--pw-text-faint);
   font-weight: 500;
 }
+
+/* "I know this page — it's safe": quiet text button, then an explicit confirm step */
+#phishing-warning-overlay .pw-btn-link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--pw-text-faint);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 6px 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#phishing-warning-overlay .pw-btn-link:hover {
+  color: var(--pw-text-muted);
+}
+
+#phishing-warning-overlay [hidden] {
+  display: none !important;
+}
+
+#phishing-warning-overlay .pw-trust-confirm {
+  background: var(--pw-surface-inner);
+  border: 1px solid var(--pw-border-inner);
+  border-radius: 6px;
+  padding: 14px 16px;
+  text-align: left;
+}
+
+#phishing-warning-overlay .pw-trust-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+#phishing-warning-overlay .pw-trust-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pw-text-muted);
+  margin-bottom: 14px;
+}
+
+#phishing-warning-overlay .pw-trust-actions {
+  display: flex;
+  gap: 10px;
+}
+
+#phishing-warning-overlay .pw-trust-actions .pw-btn {
+  flex: 1;
+}
+
+#phishing-warning-overlay .pw-btn-safe {
+  background: #30d158;
+  border-color: #30d158;
+  color: #000000;
+  font-weight: 700;
+}
+
+#phishing-warning-overlay .pw-btn-safe:hover {
+  background: #28b84c;
+  border-color: #28b84c;
+}
+
+#phishing-warning-overlay .pw-btn-safe:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

@@ -12,6 +12,8 @@ $configFile = __DIR__ . '/config/config.php';
 $dbConnected = false;
 $errorMessage = null;
 $logs = [];
+$reports = [];
+$reportsError = null;
 $stats = [
     'total'        => 0,
     'phishing'     => 0,
@@ -74,6 +76,16 @@ if (file_exists($configFile)) {
         $stmt = $pdo->prepare($query);
         $stmt->execute($params);
         $logs = $stmt->fetchAll();
+
+        // "This page is safe" reports from the extension (table added in database/schema.sql)
+        try {
+            $reports = $pdo->query(
+                "SELECT id, url, model_label, model_confidence, CHAR_LENGTH(page_text) AS text_length, reported_at
+                 FROM mistake_report ORDER BY reported_at DESC, id DESC LIMIT 50"
+            )->fetchAll();
+        } catch (PDOException $e) {
+            $reportsError = 'Run database/schema.sql again to create the mistake_report table.';
+        }
 
     } catch (PDOException $e) {
         $errorMessage = $e->getMessage();
@@ -443,6 +455,48 @@ if (file_exists($configFile)) {
                 </td>
                 <td><?= number_format((int)$log['text_length']) ?> chars</td>
                 <td><small><?= htmlspecialchars($log['scanned_at']) ?></small></td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- User-reported mistakes ("This page is safe") -->
+    <h2 style="font-size: 16px; margin: 28px 0 4px 0;">Reported Mistakes</h2>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 12px;">
+      Pages users marked as safe after a phishing warning. Review them by hand; genuine mistakes can be added to the legitimate training corpus.
+    </p>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 60px;">ID</th>
+            <th style="width: 140px;">Model Verdict</th>
+            <th style="width: 120px;">Confidence</th>
+            <th>Reported Webpage URL</th>
+            <th style="width: 110px;">Text Saved</th>
+            <th style="width: 170px;">Reported At (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if ($reportsError !== null || empty($reports)): ?>
+            <tr>
+              <td colspan="6" class="empty-state"><?= htmlspecialchars($reportsError ?? 'No reported mistakes yet.') ?></td>
+            </tr>
+          <?php else: ?>
+            <?php foreach ($reports as $report): ?>
+              <tr>
+                <td>#<?= htmlspecialchars((string)$report['id']) ?></td>
+                <td>
+                  <span class="badge badge-<?= htmlspecialchars($report['model_label']) ?>">
+                    <?= htmlspecialchars(strtoupper($report['model_label'])) ?>
+                  </span>
+                </td>
+                <td><strong><?= round(((float)$report['model_confidence']) * 100, 1) ?>%</strong></td>
+                <td class="url-cell" title="<?= htmlspecialchars($report['url']) ?>"><?= htmlspecialchars($report['url']) ?></td>
+                <td><?= number_format((int)$report['text_length']) ?> chars</td>
+                <td><small><?= htmlspecialchars($report['reported_at']) ?></small></td>
               </tr>
             <?php endforeach; ?>
           <?php endif; ?>

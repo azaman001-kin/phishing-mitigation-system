@@ -70,6 +70,9 @@
             this.displayWarning(response, url);
           } else if (response.status === 'safe') {
             this.displaySafe(response);
+          } else if (response.status === 'user_trusted') {
+            this.removeOverlay();
+            console.log('[PhishingMitigation] Page flagged by the model but trusted by the user. Not blocking.');
           } else if (response.status === 'inconclusive') {
             this.removeOverlay();
             console.log('[PhishingMitigation] Page scan inconclusive (<20 tokens). Proceeding silently.');
@@ -168,6 +171,18 @@
             <button id="pw-proceed-btn" class="pw-btn pw-btn-secondary">
               Proceed Anyway (Unsafe)
             </button>
+            <button id="pw-trust-btn" class="pw-btn pw-btn-link">
+              I know this page — it's safe
+            </button>
+          </div>
+
+          <div class="pw-trust-confirm" id="pw-trust-confirm" hidden>
+            <div class="pw-trust-title">Mark this page as safe?</div>
+            <div class="pw-trust-text">Only do this if you are sure. This page will not be blocked again in this browser, and its text will be sent to the project team to review the mistake.</div>
+            <div class="pw-trust-actions">
+              <button id="pw-trust-yes" class="pw-btn pw-btn-safe">Yes, it's safe</button>
+              <button id="pw-trust-cancel" class="pw-btn pw-btn-secondary">Cancel</button>
+            </div>
           </div>
 
           <div class="pw-footer">
@@ -188,6 +203,29 @@
 
       document.getElementById('pw-proceed-btn')?.addEventListener('click', () => {
         this.removeOverlay();
+      });
+
+      const actions = overlay.querySelector('.pw-actions');
+      const confirmBox = document.getElementById('pw-trust-confirm');
+      document.getElementById('pw-trust-btn')?.addEventListener('click', () => {
+        actions.hidden = true;
+        confirmBox.hidden = false;
+      });
+      document.getElementById('pw-trust-cancel')?.addEventListener('click', () => {
+        confirmBox.hidden = true;
+        actions.hidden = false;
+      });
+      document.getElementById('pw-trust-yes')?.addEventListener('click', (event) => {
+        const yesBtn = event.currentTarget; // currentTarget is cleared once the event finishes
+        yesBtn.disabled = true;
+        chrome.runtime.sendMessage({ type: 'TRUST_PAGE' }, (response) => {
+          if (chrome.runtime.lastError || !response || response.status !== 'trusted') {
+            console.warn('[PhishingMitigation] Could not mark page as safe.', chrome.runtime.lastError || response);
+            yesBtn.disabled = false;
+            return;
+          }
+          this.removeOverlay();
+        });
       });
     }
 
@@ -283,6 +321,16 @@
             sendResponse(result);
           });
           return true; // Keep channel open for async response
+        }
+
+        if (message.type === 'GET_PAGE_TEXT') {
+          sendResponse({ text: this.extractText() });
+          return false;
+        }
+
+        if (message.type === 'APPLY_TRUST') {
+          this.removeOverlay();
+          return false;
         }
 
         if (message.type === 'GET_DOM_STATE') {
