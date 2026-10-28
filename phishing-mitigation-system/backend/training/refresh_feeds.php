@@ -1,19 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Downloads the current lists of confirmed phishing links from OpenPhish and
- * PhishTank and rebuilds the lookup used by api/classify.php
- * (data/known_phishing/). Only the providers are contacted, never the listed
- * phishing websites.
- *
- * If a provider fails (PhishTank sometimes answers HTTP 429 "too many
- * requests"), its last good download is kept. Links from a download older than
- * 48 hours are ignored by the backend, so run this on the day of a demo.
- *
- * Usage: php training/refresh_feeds.php
- */
-
 require_once __DIR__ . '/../src/KnownPhishingLookup.php';
 
 use App\KnownPhishingLookup;
@@ -39,7 +26,6 @@ foreach ([$feedDir, $lookupDir] as $dir) {
     }
 }
 
-/** Writes a file completely before it replaces the old one. */
 function writeAtomically(string $path, string $data): void
 {
     if (file_put_contents($path . '.tmp', $data) !== strlen($data) || !rename($path . '.tmp', $path)) {
@@ -47,10 +33,7 @@ function writeAtomically(string $path, string $data): void
     }
 }
 
-/**
- * Parses a provider download into [url => target].
- * Throws when the content is not a valid list.
- */
+/** @return array<string, string|null> URL to reported target. */
 function parseFeed(string $name, string $raw): array
 {
     $links = [];
@@ -89,7 +72,7 @@ $context = stream_context_create(['http' => [
     'ignore_errors' => false,
 ]]);
 
-// 1. Download each provider; keep the last good copy when one fails.
+// Preserve the last valid feed if a download fails.
 foreach (SOURCES as $name => $source) {
     echo "Downloading {$name} ... ";
     $raw = @file_get_contents($source['url'], false, $context);
@@ -109,7 +92,6 @@ foreach (SOURCES as $name => $source) {
 }
 writeAtomically($statePath, json_encode($state, JSON_PRETTY_PRINT));
 
-// 2. Rebuild the lookup from the latest good copy of each provider.
 $shards = [];
 foreach (SOURCES as $name => $source) {
     $path = $feedDir . '/' . $source['file'];
@@ -149,7 +131,7 @@ foreach (glob("{$lookupDir}/*.json") as $old) {
         unlink($old);
     }
 }
-// Metadata last: the backend reads it to know which shards are complete.
+// Publish metadata after all shards have been written.
 writeAtomically("{$lookupDir}/metadata.json", json_encode($meta, JSON_PRETTY_PRINT));
 
 $total = array_sum(array_map('count', $shards));

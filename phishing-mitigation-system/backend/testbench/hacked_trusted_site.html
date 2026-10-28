@@ -1,13 +1,4 @@
 <!DOCTYPE html>
-<!--
-  Test bench: a trusted website that has been hacked.
-  Open it as http://trusted-demo.localhost:8000/testbench/hacked_trusted_site.html
-  (trusted-demo.localhost is on the trusted list; *.localhost always means this computer).
-  The page looks like the real UNN login, but its form sends the password to
-  collect-passwords.example, a different website. The extension should block it
-  as "Possibly Hacked Site". The form never submits (onsubmit returns false), and
-  .example addresses do not exist.
--->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />

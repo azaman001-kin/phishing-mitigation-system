@@ -1,17 +1,3 @@
-/**
- * AI-Powered Real-Time Phishing Mitigation System
- * Background Service Worker (Manifest V3)
- *
- * Implements BackgroundWorker from Chapter 3 (Figure 3.2, 3.3).
- * Manages communication between ContentScript, Popup, and PHP backend.
- * Provides:
- * - Dynamic tab navigation listeners (tabs.onUpdated) to detect page enters & transitions
- * - Active tab switching sync (tabs.onActivated)
- * - Automatic badge state management (SAFE / WARN / INFO / scanning)
- * - Automatic backend fallback routing
- */
-
-// Supports Laragon (http://localhost/backend), localhost:8000, localhost:8080, and backend.test
 const API_ENDPOINTS = [
   'http://localhost/backend/api/classify.php',
   'http://127.0.0.1/backend/api/classify.php',
@@ -25,10 +11,9 @@ const API_ENDPOINTS = [
 let primaryEndpoint = API_ENDPOINTS[0];
 const MOCK_MODE = false;
 
-// Pages the user marked as safe, kept in this browser only: { pageKey: { url, at } }
 const TRUSTED_PAGES = 'trusted_pages';
 
-/** One trusted entry per page: scheme + host + path, ignoring ?query and #hash. */
+// Trust applies to origin and path, ignoring query strings and fragments.
 function pageKey(url) {
   try {
     const u = new URL(url);
@@ -43,9 +28,8 @@ async function getTrustedPages() {
   return res[TRUSTED_PAGES] || {};
 }
 
-/** A page the user trusted is shown as "Trusted by you"; the model's verdict is kept alongside. */
 async function applyUserTrust(data, pageUrl) {
-  // A confirmed phishing link (PhishTank/OpenPhish) always stays blocked.
+  // Confirmed phishing URLs cannot be overridden by local trust.
   if (data.status !== 'phishing' || data.source === 'known_url') return data;
   const key = pageKey(pageUrl);
   const trusted = key ? (await getTrustedPages())[key] : null;
@@ -64,7 +48,6 @@ async function finishScan(tabId, pageUrl, pageText, data, sendResponse) {
   sendResponse(result);
 }
 
-// 1. Message listener from ContentScript & Popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'SCAN_PAGE') {
     const tabId = sender.tab ? sender.tab.id : null;
@@ -86,11 +69,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (endpoint === primaryEndpoint) continue;
           try {
             const data = await fetchVerdict(endpoint, pageText, pageUrl, formTargets);
-            primaryEndpoint = endpoint; // remember working endpoint
+            primaryEndpoint = endpoint;
             await finishScan(tabId, pageUrl, pageText, data, sendResponse);
             return;
           } catch (e) {
-            // continue fallback loop
           }
         }
 
@@ -99,10 +81,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ status: 'error', message: 'Backend unreachable' });
       });
 
-    return true; // Keep message channel open for async response
+    return true; // Keep the message channel open for the asynchronous response.
   }
 
-  // "This page is safe": from the warning overlay (its own tab) or the popup (names the tab)
   if (message.type === 'TRUST_PAGE') {
     const tabId = Number.isInteger(message.tabId) ? message.tabId : (sender.tab ? sender.tab.id : null);
     trustPage(tabId)
@@ -114,7 +95,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // "Stop trusting this page" from the popup: forget the decision and scan again
   if (message.type === 'UNTRUST_PAGE') {
     untrustPage(message.tabId)
       .then(sendResponse)
@@ -125,7 +105,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // Popup requesting an immediate rescan of the active tab
   if (message.type === 'RESCAN_ACTIVE_TAB') {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (!tabs || !tabs[0] || !tabs[0].id) {
@@ -135,7 +114,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const activeTab = tabs[0];
       chrome.tabs.sendMessage(activeTab.id, { type: 'TRIGGER_SCAN' }, (tabResponse) => {
         if (chrome.runtime.lastError) {
-          // If content script was not ready, try scripting injection or return error
           sendResponse({ status: 'error', message: chrome.runtime.lastError.message });
           return;
         }
@@ -148,27 +126,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-// 2. Navigation Listener: detects when entering new pages, subpages, or hard reloads
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  // If navigating to a new URL, clear old badge and mark scanning
   if (changeInfo.status === 'loading' && changeInfo.url) {
     chrome.action.setBadgeText({ tabId, text: '...' });
     chrome.action.setBadgeBackgroundColor({ tabId, color: '#3B82F6' });
   }
 
-  // Once page completes loading, ensure fresh scan is triggered
   if (changeInfo.status === 'complete' && tab.url && (tab.url.startsWith('http://') || tab.url.startsWith('https://') || tab.url.startsWith('file://'))) {
-    // Send trigger message to content script
     chrome.tabs.sendMessage(tabId, { type: 'TRIGGER_SCAN' }, () => {
-      // Ignore error if content script handles scan on its own
       if (chrome.runtime.lastError) {
-        // Content script might be initializing
       }
     });
   }
 });
 
-// 3. Tab Activated: sync toolbar badge to the newly focused tab
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
   const tabId = activeInfo.tabId;
   const storeKey = `scan_tab_${tabId}`;
@@ -204,7 +175,7 @@ async function trustPage(tabId) {
   if (!key || record.status !== 'phishing') throw new Error('This tab has no phishing warning to correct');
   if (record.source === 'known_url') throw new Error('Confirmed phishing links cannot be marked as safe');
 
-  // Remember the decision first, so it works even when the backend is offline.
+  // Save locally before reporting so trust still works when the backend is offline.
   const trusted = await getTrustedPages();
   trusted[key] = { url: record.url, at: Date.now() };
   await chrome.storage.local.set({ [TRUSTED_PAGES]: trusted });
@@ -237,7 +208,6 @@ async function untrustPage(tabId) {
   return { status: 'untrusted', scan };
 }
 
-/** Sends the page to api/report.php for the team to review. Returns true when stored. */
 async function sendMistakeReport(tabId, record) {
   const pageText = await new Promise((resolve) => {
     chrome.tabs.sendMessage(tabId, { type: 'GET_PAGE_TEXT' }, (response) => {
@@ -267,19 +237,19 @@ function updateBadge(tabId, status) {
 
   if (status === 'phishing') {
     chrome.action.setBadgeText({ tabId, text: 'WARN' });
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#DC2626' }); // Vivid Red
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#DC2626' });
   } else if (status === 'user_trusted') {
     chrome.action.setBadgeText({ tabId, text: 'OK' });
     chrome.action.setBadgeBackgroundColor({ tabId, color: '#16A34A' });
   } else if (status === 'safe') {
     chrome.action.setBadgeText({ tabId, text: 'SAFE' });
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#16A34A' }); // Crisp Green
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#16A34A' });
   } else if (status === 'inconclusive') {
     chrome.action.setBadgeText({ tabId, text: 'INFO' });
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#6B7280' }); // Neutral Gray
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#6B7280' });
   } else if (status === 'error') {
     chrome.action.setBadgeText({ tabId, text: 'ERR' });
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#F59E0B' }); // Amber warning
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#F59E0B' });
   } else {
     chrome.action.setBadgeText({ tabId, text: '' });
   }

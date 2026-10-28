@@ -3,14 +3,6 @@ declare(strict_types=1);
 
 namespace App;
 
-/**
- * Checks a page address against confirmed phishing links from PhishTank and
- * OpenPhish (built by training/refresh_feeds.php into data/known_phishing/).
- *
- * Exact-address lookup: a match means the address was reported and verified;
- * no match only means "not known", so the page still goes to the classifier.
- * A provider's links are used only while its download is under 48 hours old.
- */
 class KnownPhishingLookup
 {
     public const MAX_AGE_HOURS = 48;
@@ -19,11 +11,7 @@ class KnownPhishingLookup
     {
     }
 
-    /**
-     * Normalised form of an address, used both when building the list and when
-     * looking up: lowercase scheme and host, default port and #fragment removed,
-     * empty path as "/". User info ("user@host") and the ?query are kept.
-     */
+    // Feed imports and lookups share this key; query strings are preserved.
     public static function key(string $url): ?string
     {
         $p = parse_url(trim($url));
@@ -54,16 +42,12 @@ class KnownPhishingLookup
         return $scheme . '://' . $auth . $host . $path . $query;
     }
 
-    /** Shard file name for a key: first two hex digits of its SHA-256. */
     public static function shardOf(string $key): string
     {
         return substr(hash('sha256', $key), 0, 2);
     }
 
-    /**
-     * @return array{status:string, providers?:string[]}
-     *   matched | no_match | stale (no download under 48 h) | unavailable | unsupported_url
-     */
+    /** @return array{status:string, providers?:string[]} */
     public function lookup(string $url): array
     {
         $key = self::key($url);
@@ -93,7 +77,7 @@ class KnownPhishingLookup
                 return ['status' => 'no_match'];
             }
             $path = $this->directory . '/' . $shard . '.json';
-            // A shard that does not match its recorded hash was only half written.
+            // Reject missing or inconsistent shards during feed updates.
             if (!is_file($path) || hash_file('sha256', $path) !== $meta['shards'][$shard]) {
                 return ['status' => 'unavailable'];
             }

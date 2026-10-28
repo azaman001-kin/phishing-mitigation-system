@@ -5,14 +5,7 @@ namespace App;
 
 use PDO;
 
-/**
- * Class MistakeReport
- *
- * One row of the mistake_report table: a user said a page flagged as phishing
- * is actually safe. Stored with the model's verdict and the page text so the
- * team can review it and, if it is a genuine mistake, add the page to the
- * legitimate training corpus. Reports never change the model automatically.
- */
+// Reports are stored for review; they do not update the model.
 class MistakeReport
 {
     public ?int $id = null;
@@ -26,7 +19,6 @@ class MistakeReport
     ) {
     }
 
-    /** Persists the report with a prepared PDO statement; throws PDOException on failure. */
     public function save(): bool
     {
         $stmt = $this->dbConnection->prepare(

@@ -1,10 +1,3 @@
-/**
- * Phishing Mitigation Shield
- * Extension Popup Logic — True-Black Stealth Console
- *
- * Implements real-time analysis sync with active tab and on-demand rescan.
- */
-
 const ICONS = {
   safe: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#30d158" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -61,7 +54,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn('Could not query active tab:', e);
   }
 
-  // Which correction the popup offers for the shown verdict: 'trust', 'untrust' or none
   let trustAction = null;
 
   function renderTrustActions(record) {
@@ -97,7 +89,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (detailsSection) detailsSection.style.display = 'block';
     
-    // Verdict Pill
     const rawStatus = (record.status || record.label || 'unknown').toLowerCase();
     const verdictNames = { user_trusted: 'TRUSTED BY YOU' };
     if (detailClass) {
@@ -108,7 +99,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       detailClass.className = `telemetry-val ${rawStatus}`;
     }
 
-    // List decisions are not predictions, so they have no percentage.
     if (detailConfidence) {
       detailConfidence.textContent = record.source === 'known_url' ? 'Confirmed list'
         : record.source === 'trusted_list' ? 'Trusted list'
@@ -123,7 +113,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       detailUrl.textContent = record.url || fallbackUrl || 'Active Tab';
     }
 
-    // Configure Confidence Gauge Bar
     if (confidenceMeter && confidenceBar && confidencePctLabel) {
       if ((record.status === 'phishing' || record.status === 'safe') && !['trusted_list', 'known_url', 'trusted_site_form'].includes(record.source)) {
         confidenceMeter.style.display = 'flex';
@@ -206,7 +195,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       rescanBtn.classList.remove('spinning');
 
       if (chrome.runtime.lastError || !response) {
-        // Fallback: check storage
         const key = `scan_tab_${activeTab.id}`;
         chrome.storage.session.get([key, 'lastScan'], (res) => {
           const rec = res[key] || res.lastScan;
@@ -215,7 +203,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
-      // Reload updated tab record
       const key = `scan_tab_${activeTab.id}`;
       chrome.storage.session.get([key, 'lastScan'], (res) => {
         const rec = res[key] || response;
@@ -224,7 +211,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Load existing tab data
   if (activeTab && activeTab.id) {
     const key = `scan_tab_${activeTab.id}`;
     chrome.storage.session.get([key, 'lastScan'], (res) => {
@@ -250,7 +236,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // Rescan button click handler
   rescanBtn.addEventListener('click', () => {
     triggerLiveScan();
   });

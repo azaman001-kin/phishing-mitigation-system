@@ -6,15 +6,6 @@ namespace App;
 use PDO;
 use PDOException;
 
-/**
- * Class ScanRecord
- *
- * Represents a single entity row in the MySQL scan_log table.
- * Adheres strictly to Figure 3.2 (Class Diagram) and Section 3.4.2 of Chapter 3.
- * Attributes: id (int), url (string), classification (string), confidence (float),
- *             textLength (int), scannedAt (datetime/string).
- * Method: save() persists the record to the database using a prepared PDO statement.
- */
 class ScanRecord
 {
     public ?int $id;
@@ -43,9 +34,6 @@ class ScanRecord
         $this->scannedAt     = $scannedAt;
     }
 
-    /**
-     * Persists the record to the scan_log table using a prepared PDO statement.
-     */
     public function save(): bool
     {
         try {

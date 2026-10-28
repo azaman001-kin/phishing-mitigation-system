@@ -1,13 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * AI-Powered Real-Time Phishing Mitigation System
- * Threat Intelligence & Audit Log Dashboard
- * 
- * Fulfills Objective (iv) and Chapter 2.2.2 ("MySQL for Threat Intelligence").
- */
-
 $configFile = __DIR__ . '/config/config.php';
 $dbConnected = false;
 $errorMessage = null;
@@ -39,7 +32,6 @@ if (file_exists($configFile)) {
         );
         $dbConnected = true;
 
-        // Fetch aggregate statistics
         $statsStmt = $pdo->query("
             SELECT 
                 COUNT(*) as total_scans,
@@ -58,7 +50,6 @@ if (file_exists($configFile)) {
             $stats['avg_conf']     = (float)($statRow['avg_confidence'] ?? 0.0);
         }
 
-        // Fetch filtered logs
         $query = "SELECT id, url, classification, confidence, text_length, scanned_at FROM scan_log WHERE 1=1";
         $params = [];
 
@@ -77,7 +68,6 @@ if (file_exists($configFile)) {
         $stmt->execute($params);
         $logs = $stmt->fetchAll();
 
-        // "This page is safe" reports from the extension (table added in database/schema.sql)
         try {
             $reports = $pdo->query(
                 "SELECT id, url, model_label, model_confidence, CHAR_LENGTH(page_text) AS text_length, reported_at
@@ -379,7 +369,6 @@ if (file_exists($configFile)) {
       </div>
     <?php endif; ?>
 
-    <!-- KPI Metric Cards -->
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-top"><div class="kpi-label">Total scans</div><span class="kpi-dot kpi-neutral" aria-hidden="true"></span></div>
@@ -413,7 +402,6 @@ if (file_exists($configFile)) {
         <h2 id="scan-history-title">Scan history</h2>
         <p>Review recorded verdicts and the pages that were inspected.</p>
       </div>
-    <!-- Filter & Search Controls -->
     <div class="filter-bar">
       <div class="filter-group">
         <a href="?filter=all&search=<?= urlencode($search) ?>" class="filter-chip <?= $filter === 'all' ? 'active' : '' ?>">All Scans</a>
@@ -432,7 +420,6 @@ if (file_exists($configFile)) {
       </form>
     </div>
 
-    <!-- Scan Logs Table -->
     <div class="table-container" tabindex="0">
       <table>
         <thead>

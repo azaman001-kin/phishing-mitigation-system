@@ -12,9 +12,7 @@ CREATE TABLE IF NOT EXISTS scan_log (
     INDEX idx_url (url(255)),
     INDEX idx_classification_scanned (classification, scanned_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- "This page is safe" reports sent from the extension's warning screen.
--- Reports are claims to review by hand; they never retrain the model on their own.
+2
 CREATE TABLE IF NOT EXISTS mistake_report (
     id INT(11) NOT NULL AUTO_INCREMENT,
     url TEXT NOT NULL,

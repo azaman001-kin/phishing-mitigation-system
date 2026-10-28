@@ -3,31 +3,15 @@ declare(strict_types=1);
 
 namespace App;
 
-/**
- * Multinomial Naive Bayes with Laplace (add-one) smoothing, implemented
- * directly per the formulas in Chapter 3.4.6.
- *
- * Implements transparent, defensible Bayesian posterior calculation
- * over unigram and bigram feature tokens.
- */
 class PhishingClassifier
 {
-    /**
-     * A page is flagged when its calibrated probability of being phishing
-     * reaches this value (Chapter 3: 0.70). Benchmark: 60.4% of phishing caught,
-     * 0.9% of legitimate pages warned, 96.8% precision (training/benchmark.php).
-     */
     public const WARNING_THRESHOLD = 0.70;
 
-    /**
-     * Probabilities are kept inside [0.001, 0.999]: calibration is fitted on a
-     * few thousand held-out pages, which cannot support anything more certain.
-     */
+    // Calibration does not justify absolute certainty.
     private const MIN_PROBABILITY = 0.001;
 
     private array $model;
 
-    /** @param string|array $model Path to model.json, or the decoded model itself */
     public function __construct(string|array $model)
     {
         if (is_array($model)) {
@@ -42,19 +26,12 @@ class PhishingClassifier
         $this->model = json_decode(file_get_contents($model), true);
     }
 
-    /**
-     * Naive Bayes log-odds: log P(phishing | page) - log P(legitimate | page),
-     * from Laplace-smoothed class likelihoods (Section 3.4.6).
-     *
-     * @param string[] $tokens Preprocessed tokens from TextPreprocessor
-     */
     public function logOdds(array $tokens): float
     {
         $scores = [];
         $vocab  = $this->model['vocab'] ?? [];
 
-        // Evaluate unique feature presence per document (Binarized Multinomial Naive Bayes)
-        // to prevent long-page repetition from distorting Bayesian log-odds.
+        // Count each feature once so repetition cannot inflate the score.
         $features = array_values(array_unique($tokens));
 
         foreach (['phishing', 'legitimate'] as $class) {
@@ -63,8 +40,7 @@ class PhishingClassifier
             $vocabSize  = $this->model['vocab_size'];
 
             foreach ($features as $token) {
-                // Out-of-vocabulary tokens carry no class-specific evidence;
-                // skipping them prevents arbitrary noise penalties.
+                // Ignore unknown features rather than penalizing either class.
                 if (!empty($vocab) && !isset($vocab[$token])) {
                     continue;
                 }
@@ -79,13 +55,7 @@ class PhishingClassifier
         return $scores['phishing'] - $scores['legitimate'];
     }
 
-    /**
-     * Probability that the page is phishing. Raw Naive Bayes posteriors are
-     * almost always 0% or 100% because the independence assumption multiplies
-     * hundreds of correlated word likelihoods. Platt scaling (fitted by
-     * train.php on held-out websites) maps the log-odds to a probability that
-     * matches how often the model is actually right: P = 1 / (1 + e^-(a*s + b)).
-     */
+    // Map log-odds to a probability using Platt scaling fitted on held-out websites.
     public function phishingProbability(array $tokens): float
     {
         $s = $this->logOdds($tokens);
@@ -95,12 +65,7 @@ class PhishingClassifier
         return min(1 - self::MIN_PROBABILITY, max(self::MIN_PROBABILITY, $p));
     }
 
-    /**
-     * Classifies a set of preprocessed tokens using Laplace-smoothed Multinomial Naive Bayes.
-     *
-     * @param string[] $tokens Preprocessed tokens from TextPreprocessor
-     * @return array{label:string, confidence:float} confidence = calibrated probability of the label
-     */
+    /** @return array{label:string, confidence:float} Probability of the returned label. */
     public function classify(array $tokens): array
     {
         $p = $this->phishingProbability($tokens);

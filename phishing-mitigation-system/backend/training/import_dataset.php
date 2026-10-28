@@ -1,14 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Writes the real web pages from datasets/phreshphish_training.jsonl.gz into
- * corpus/phishing and corpus/legitimate as pp_*.txt files, next to the
- * hand-written samples, so train.php learns from both.
- *
- * Usage: php training/import_dataset.php
- */
-
 $source = __DIR__ . '/datasets/phreshphish_training.jsonl.gz';
 $corpus = __DIR__ . '/corpus';
 
@@ -30,7 +22,6 @@ foreach (['phishing', 'legitimate'] as $class) {
 $written = ['phishing' => 0, 'legitimate' => 0];
 while (($line = gzgets($in)) !== false) {
     $row = json_decode($line, true);
-    // Some archived pages have no visible text; they carry no evidence.
     if (!is_array($row) || !isset($written[$row['label'] ?? '']) || trim($row['text'] ?? '') === '') {
         continue;
     }

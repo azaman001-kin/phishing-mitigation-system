@@ -1,15 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * AI-Powered Real-Time Phishing Mitigation System
- * Academic Evaluation & Benchmark Suite
- * 
- * Fulfills Objective (v) of Chapter 1 & provides empirical validation for Chapter 4.
- * Evaluates the Naive Bayes classifier via Stratified K-Fold Cross-Validation,
- * calculating Accuracy, Precision, Recall, Specificity, F1-Score, and Inference Latency.
- */
-
 require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';
 
@@ -64,7 +55,6 @@ function trainFoldModel(array $trainSamples, string $tmpPath): void
         }
     }
 
-    // Same rules as train.php: drop rare features, per-class Laplace denominators
     $vocab = [];
     foreach ($counts['phishing'] + $counts['legitimate'] as $token => $_) {
         if (($counts['phishing'][$token] ?? 0) + ($counts['legitimate'][$token] ?? 0) >= 3) {
@@ -92,7 +82,7 @@ function trainFoldModel(array $trainSamples, string $tmpPath): void
         'sample_count' => $totalDocs,
     ];
 
-    // Fold models reuse the calibration that train.php fitted on held-out websites.
+    // Fold models reuse calibration from train.php.
     $trained = json_decode((string) @file_get_contents(__DIR__ . '/model/model.json'), true);
     if (isset($trained['calibration'])) {
         $model['calibration'] = $trained['calibration'];
@@ -109,7 +99,6 @@ if ($totalSamples === 0) {
     exit(1);
 }
 
-// Separate classes for stratified splitting
 $phishingList = array_values(array_filter($dataset, fn($s) => $s['true_label'] === 'phishing'));
 $legitList = array_values(array_filter($dataset, fn($s) => $s['true_label'] === 'legitimate'));
 
@@ -117,10 +106,10 @@ shuffle($phishingList);
 shuffle($legitList);
 
 $kFolds = 5;
-$tp = 0; // True Positives: Phishing correctly identified
-$tn = 0; // True Negatives: Legitimate correctly identified
-$fp = 0; // False Positives: Legitimate classified as Phishing
-$fn = 0; // False Negatives: Phishing classified as Legitimate
+$tp = 0;
+$tn = 0;
+$fp = 0;
+$fn = 0;
 
 $latencies = [];
 $tmpModelFile = sys_get_temp_dir() . '/eval_model_' . uniqid() . '.json';
@@ -139,7 +128,6 @@ for ($fold = 0; $fold < $kFolds; $fold++) {
     $testSet = [];
     $trainSet = [];
 
-    // Stratified split for phishing
     foreach ($phishingList as $idx => $sample) {
         if ($idx % $kFolds === $fold) {
             $testSet[] = $sample;
@@ -148,7 +136,6 @@ for ($fold = 0; $fold < $kFolds; $fold++) {
         }
     }
 
-    // Stratified split for legitimate
     foreach ($legitList as $idx => $sample) {
         if ($idx % $kFolds === $fold) {
             $testSet[] = $sample;
@@ -157,18 +144,15 @@ for ($fold = 0; $fold < $kFolds; $fold++) {
         }
     }
 
-    // Train on training partition
     trainFoldModel($trainSet, $tmpModelFile);
     $classifier = new PhishingClassifier($tmpModelFile);
 
-    // Evaluate on test partition
     foreach ($testSet as $testDoc) {
         $start = microtime(true);
         $result = $classifier->classify($testDoc['tokens']);
-        $elapsed = (microtime(true) - $start) * 1000; // ms
+        $elapsed = (microtime(true) - $start) * 1000;
         $latencies[] = $elapsed;
 
-        // Same threshold as api/classify.php
         $verdict = ($result['label'] === 'phishing' && $result['confidence'] >= PhishingClassifier::WARNING_THRESHOLD) ? 'phishing' : 'legitimate';
 
         if ($testDoc['true_label'] === 'phishing') {
@@ -177,7 +161,7 @@ for ($fold = 0; $fold < $kFolds; $fold++) {
             } else {
                 $fn++;
             }
-        } else { // True label is legitimate
+        } else {
             if ($verdict === 'legitimate') {
                 $tn++;
             } else {
@@ -191,7 +175,6 @@ if (file_exists($tmpModelFile)) {
     unlink($tmpModelFile);
 }
 
-// Compute Metrics
 $accuracy    = ($tp + $tn) / ($tp + $tn + $fp + $fn);
 $precision   = ($tp + $fp) > 0 ? $tp / ($tp + $fp) : 0.0;
 $recall      = ($tp + $fn) > 0 ? $tp / ($tp + $fn) : 0.0;

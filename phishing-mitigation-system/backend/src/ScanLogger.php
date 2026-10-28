@@ -8,13 +8,6 @@ use PDOException;
 
 require_once __DIR__ . '/ScanRecord.php';
 
-/**
- * Class ScanLogger
- *
- * Responsible for managing the database connection and orchestrating the
- * persistence of scan results via ScanRecord entities.
- * Adheres strictly to Figure 3.2 and Figure 3.3.
- */
 class ScanLogger
 {
     private PDO $dbConnection;
@@ -50,7 +43,7 @@ class ScanLogger
             );
             return $record->save();
         } catch (PDOException $e) {
-            // Logging must never break the user-facing classification response.
+            // A logging failure must not interrupt classification.
             error_log('ScanLogger failed: ' . $e->getMessage());
             return false;
         }

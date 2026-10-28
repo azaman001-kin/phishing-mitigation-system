@@ -1,161 +1,108 @@
-# AI-Powered Real-Time Phishing Mitigation System — Starter Project
+# Phishing Mitigation System
 
-Matches the architecture in Chapter 3 (ContentScript, BackgroundWorker,
-TextPreprocessor, PhishingClassifier, ScanLogger). No Composer/php-ml
-dependency is required to run this — the classifier is a self-contained
-implementation of the Laplace-smoothed Multinomial Naive Bayes formulas
-from Section 3.4.6, so there's nothing to `composer install` before you
-can test it.
+A Chrome extension and PHP backend that check pages using confirmed phishing
+feeds, a trusted-domain list, and a calibrated Naive Bayes text classifier.
+Scan history and user reports are stored in MySQL and displayed in `backend/audit.php`.
 
-## 1. Backend (Laragon)
+## Requirements
 
-1. Copy the `backend/` folder into `C:\laragon\www\backend`.
-   With Auto Virtual Hosts on (default), it'll be served at `http://backend.test`.
-2. Start Apache/Nginx and MySQL from Laragon.
-3. Import the schema:
-   - Open HeidiSQL (Laragon tray icon → MySQL → HeidiSQL) or phpMyAdmin.
-   - Run `database/schema.sql`. It is safe to run again on an existing
-     database: it only adds missing tables (e.g. the new `mistake_report`).
-4. A trained model (`backend/training/model/model.json`) is included, so the
-   backend works straight away. To retrain it, first write the real web pages
-   from `backend/training/datasets/` into the corpus folders (next to the
-   hand-written samples), then train:
-   ```
-   cd C:\laragon\www\backend
-   php training/import_dataset.php
-   php training/train.php
-   ```
-5. Measure it on 2,210 real pages it has never seen (independent test), and
-   with 5-fold cross-validation on the training corpus:
-   ```
-   php training/benchmark.php
-   php training/evaluate.php
-   ```
-6. Download the current confirmed phishing links (PhishTank + OpenPhish).
-   **Run this on the day of a demo**: links older than 48 hours are ignored.
-   ```
-   php training/refresh_feeds.php
-   ```
-   If PhishTank refuses (HTTP 429, too many requests), the last good copy is
-   kept; try again an hour later. Files go to `backend/data/` (not in Git).
-6. Sanity-check it before touching the extension or database:
-   ```
-   php training/quick_test.php "Your account will be suspended, verify now"
-   php training/quick_test.php "Welcome to our store, browse our products"
-   ```
-7. Test the real endpoint with curl or Postman:
-   ```
-   curl -X POST http://backend.test/api/classify.php ^
-     -H "Content-Type: application/json" ^
-     -d "{\"page_text\":\"Verify your account immediately or it will be suspended\",\"page_url\":\"http://test.com\"}"
-   ```
+- PHP 8 or later with PDO MySQL and mbstring.
+- MySQL or MariaDB.
+- Chrome or another browser supporting Manifest V3 extensions.
+- zlib for importing datasets and refreshing feeds; GD for regenerating icons.
 
-## 2. Extension
+The classifier has no Composer dependencies. A trained model is included at
+`backend/training/model/model.json`.
 
-1. Open `extension/background.js` and confirm `API_ENDPOINT` matches your
-   Laragon vhost (`http://backend.test/api/classify.php` by default).
-2. To build the extension UI *before* the backend is ready, set
-   `MOCK_MODE = true` in `background.js` — it returns a fake response so
-   both team members can work in parallel.
-3. Chrome → `chrome://extensions` → enable Developer mode → Load unpacked
-   → select the `extension/` folder.
-4. Visit any page — check the console (service worker "Inspect views" link
-   on the extensions page) to confirm the POST request fires.
+## Backend setup
 
-## 3. Known adjustments already made vs. the written chapters
+1. Copy `backend/` to `C:\laragon\www\backend` and start the web server and MySQL.
+2. Check the database settings in `backend/config/config.php`.
+3. Import `database/schema.sql` using HeidiSQL, phpMyAdmin, or the MySQL client.
+4. Confirm that `http://backend.test/audit.php` opens.
 
-- `scan_log.classification` ENUM includes `'inconclusive'` (Table 3.1 only
-  listed phishing/legitimate, but 3.4.4/3.5.2 describe logging inconclusive
-  scans too — this reconciles it).
-- Classification is a self-implemented smoothed Naive Bayes rather than
-  calling php-ml's `NaiveBayes::predict()` directly, because that method
-  only returns a label, not the confidence score the warning threshold needs.
-  It implements the exact formulas in Section 3.4.6: each class uses its own
-  feature total in the Laplace denominator.
-- Training data: 20,456 real web pages from the PhreshPhish dataset
-  (https://huggingface.co/datasets/phreshphish/phreshphish, CC-BY-4.0, for
-  anti-phishing research) plus the 115 hand-written samples. Features seen
-  in fewer than 3 pages are dropped, and only the first 200 words of a page
-  are used.
-- Confidence is calibrated. Raw Naive Bayes posteriors are almost always 0%
-  or 100% (the independence assumption multiplies hundreds of correlated word
-  likelihoods). `train.php` fits Platt scaling, P = 1 / (1 + e^-(a·s + b)) on
-  the log-odds s, using pages from one website in five held out of a second
-  model, so the percentage shown matches how often the model is right. Shown
-  values are capped at 0.1%–99.9%.
-- Warning cut-off: calibrated probability ≥ 0.70, as in Chapter 3
-  (`PhishingClassifier::WARNING_THRESHOLD`).
-- Independent benchmark (`php training/benchmark.php`): 86.7% accuracy,
-  96.8% precision, 60.4% of phishing pages caught, 0.9% of legitimate pages
-  wrongly warned. No benchmark website appears in the training data.
-  5-fold cross-validation (`php training/evaluate.php`): 90.0% accuracy.
-  The known-link check below is not part of these numbers.
+With Laragon auto virtual hosts enabled, the classification endpoint is
+`http://backend.test/api/classify.php`. For a local PHP development server,
+run `php -S localhost:8000 -t backend` from this directory.
 
-## 4. How a page is checked
+Test the API with a JSON POST containing `page_url` and `page_text`:
 
-1. **Extension reads the page.** When a page loads (or its address or text
-   changes), `content.js` reads the visible text and sends it with the URL
-   to `background.js`, which POSTs both to `api/classify.php`.
-2. **Known phishing link (address check).** If the exact address is on the
-   PhishTank or OpenPhish list of confirmed phishing links (downloaded by
-   `training/refresh_feeds.php`, used only while under 48 hours old), the page
-   is phishing. This runs first, so a reported phishing page hosted on a
-   trusted website is still blocked, and users cannot mark it as safe.
-3. **Trusted-site list (address check).** If the page's host is on
-   `backend/config/trusted_domains.txt` (Google, Facebook, Microsoft, UNN,
-   JAMB, Nigerian banks, ...), it is safe and the model is skipped. Phishing
-   kits copy these sites' login pages word for word, so text alone cannot
-   tell the copy from the original. Shared-content hosts such as Google
-   Docs/Sites/Forms and OneDrive are excluded and always go to the model.
-   **A trusted site is not unchecked:** the extension also sends where the
-   page's password or card forms submit (never what is typed). If any of them
-   sends data to a website outside the trusted list, or by e-mail, the page is
-   blocked as *Possibly Hacked Site*: a hacked page on a trusted site usually
-   sends stolen passwords to the attacker's own server, while a real login
-   page sends them to its own site or a trusted sign-in provider. The check
-   reruns if a form's destination changes after the page loads. It cannot see
-   an attacker who collects passwords on the same site, or sends them with
-   scripts instead of the form; reported pages are then caught by step 2, and
-   removing the domain from `trusted_domains.txt` protects every user at once.
-4. **Naive Bayes (text check).** Otherwise the first 200 words are
-   preprocessed. Fewer than 20 usable features is *inconclusive*; a
-   calibrated phishing probability of at least 0.70 is *phishing*; anything
-   else is *safe*.
-5. **Logged.** Every verdict is written to `scan_log` (see `audit.php`).
-6. **User's own decision.** If the user earlier marked this exact page as
-   safe, the extension shows "Trusted by you" instead of blocking. The
-   model's verdict is still logged.
-7. **Warning.** A phishing verdict shows the full-page warning: *Leave*,
-   *Proceed anyway*, or *I know this page — it's safe*.
+```sh
+curl -X POST http://backend.test/api/classify.php \
+  -H 'Content-Type: application/json' \
+  -d '{"page_url":"https://example.com","page_text":"Your account will be suspended unless you verify your password immediately. Open the security portal now to confirm your account details and restore access."}'
+```
 
-### Demo: a hacked trusted site
+## Extension setup
 
-`trusted-demo.localhost` is on the trusted list for demos only (browsers send
-every `*.localhost` address to your own computer). Open
-`http://trusted-demo.localhost/testbench/hacked_trusted_site.html` (add the
-port if your server uses one, e.g. `:8000`): it looks like the UNN login but
-its form sends the password to `collect-passwords.example`, so it is blocked
-as *Possibly Hacked Site*. `unn_legitimate_login.html` on the same address is
-trusted and not blocked.
+1. Check `API_ENDPOINTS` in `extension/background.js`. It tries local server
+   addresses and `backend.test`, remembering the first working endpoint.
+2. Open `chrome://extensions`, enable Developer mode, and select **Load unpacked**.
+3. Select the `extension/` directory and visit a page to scan it.
 
-### "I know this page — it's safe"
+The popup shows the latest result and offers a rescan. To preview the interface
+without a backend, temporarily set `MOCK_MODE = true` in `background.js`.
 
-After a confirm step, the extension:
+## Classification
 
-- remembers the page (scheme + host + path, ignoring `?query` and `#hash`)
-  in this browser only (`chrome.storage.local`), so it is not blocked again;
-  other pages on the same site are still checked;
-- sends the URL, the model's verdict and the page text to `api/report.php`,
-  which stores them in `mistake_report` ("Reported Mistakes" on `audit.php`).
+1. A URL matching a fresh PhishTank or OpenPhish entry is blocked. Feed entries
+   older than 48 hours are ignored. Known phishing URLs cannot be marked safe.
+2. Domains in `backend/config/trusted_domains.txt` bypass text classification.
+   Entries include subdomains; a leading `!` excludes a domain. On trusted sites,
+   password and card forms submitting to untrusted hosts or email addresses
+   trigger a warning. The extension reads destinations, never entered values.
+3. Other pages are classified using the first 200 words. Fewer than 20 usable
+   features gives an inconclusive result. A calibrated phishing probability of
+   at least 0.70 triggers a warning.
 
-Reports never retrain the model automatically: anyone could otherwise mark a
-real phishing site as safe. Review them, and copy genuine mistakes into
-`backend/training/corpus/legitimate/` before retraining. The popup shows
-"Trusted by you" with a *Stop trusting this page* button that undoes it.
+The backend attempts to record each verdict in `scan_log`. Database logging
+failures do not interrupt classification. The form check cannot detect collection
+on the same trusted site or transmission through scripts instead of form targets.
 
-## 5. Next steps
+Users can mark a warned page safe in their own browser. Trust applies to its
+origin and path, ignoring query strings and fragments. The extension sends the
+URL, verdict, and page text to `api/report.php` for storage in `mistake_report`.
+Reports require manual review and never retrain the model automatically. The
+popup's **Stop trusting this page** action removes the local override.
 
-- Tighten `Access-Control-Allow-Origin` in `api/classify.php` before final
-  demo (currently `*` for ease of local testing).
-- Add extension icons to `extension/icons/` and reference them in
-  `manifest.json` if you want a custom toolbar icon (optional).
+## Training and evaluation
+
+Run these commands from `backend/`:
+
+```sh
+php training/import_dataset.php
+php training/train.php
+php training/benchmark.php
+php training/evaluate.php
+php training/quick_test.php "Your account will be suspended unless you verify your password immediately"
+```
+
+Training combines 20,456 pages from the
+[PhreshPhish dataset](https://huggingface.co/datasets/phreshphish/phreshphish)
+(CC-BY-4.0, for anti-phishing research) with 115 hand-written samples. Features
+appearing in fewer than three documents are discarded. Platt scaling is fitted
+using held-out websites, with displayed probabilities bounded to 0.1%–99.9%.
+
+Previously recorded results on the independent 2,210-page benchmark were 86.7%
+accuracy, 96.8% precision, 60.4% phishing recall, and a 0.9% false-positive rate.
+Five-fold cross-validation recorded 90.0% accuracy. These figures exclude the
+known-URL feed check; rerun evaluation after changing the model or training data.
+
+Refresh the confirmed phishing feeds before a demo:
+
+```sh
+php training/refresh_feeds.php
+```
+
+Downloads are stored in `backend/data/`. Failed downloads preserve the last valid
+copy, subject to the 48-hour freshness limit. The refresh script contacts feed
+providers rather than the listed phishing websites.
+
+## Testbench
+
+`testbench/` and `backend/testbench/` contain matching scenarios and an extension
+UI preview. With `backend/` served at the document root on port 8000, open
+`http://trusted-demo.localhost:8000/testbench/hacked_trusted_site.html` to test
+off-site form detection. The demo host is on the trusted list; its login form
+submits to `collect-passwords.example`. On the same host,
+`unn_legitimate_login.html` demonstrates a trusted login page.

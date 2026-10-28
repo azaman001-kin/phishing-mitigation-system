@@ -6,12 +6,6 @@ if (!is_dir($iconDir)) {
     mkdir($iconDir, 0777, true);
 }
 
-/**
- * Generates an ultra-crisp, premium cybersecurity emblem:
- * A sleek navy shield with a solid silver/white lock and keyhole.
- * Uses 8x supersampling with filled primitive boolean subtraction
- * for flawless, artifact-free, vector-grade curves.
- */
 function generateCleanIcon(int $targetSize, string $outputPath): void
 {
     $scale = 8;
@@ -24,14 +18,13 @@ function generateCleanIcon(int $targetSize, string $outputPath): void
     $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
     imagefill($canvas, 0, 0, $transparent);
 
-    // Palette: Modern cybersecurity deep slate & cobalt
     $shadowColor  = imagecolorallocatealpha($canvas, 10, 15, 30, 80);
-    $rimColor     = imagecolorallocate($canvas, 37, 99, 235);   // Crisp Cobalt #2563eb
-    $shieldDark   = imagecolorallocate($canvas, 15, 23, 42);   // Midnight Slate #0f172a
-    $shieldPlate  = imagecolorallocate($canvas, 24, 34, 53);   // Dark Slate #182235
-    $lockBodyCol  = imagecolorallocate($canvas, 255, 255, 255); // Pure White
-    $lockShackle  = imagecolorallocate($canvas, 241, 245, 249); // Clean Snow #f1f5f9
-    $keyholeCol   = imagecolorallocate($canvas, 15, 23, 42);   // Dark Slate cutout
+    $rimColor     = imagecolorallocate($canvas, 37, 99, 235);
+    $shieldDark   = imagecolorallocate($canvas, 15, 23, 42);
+    $shieldPlate  = imagecolorallocate($canvas, 24, 34, 53);
+    $lockBodyCol  = imagecolorallocate($canvas, 255, 255, 255);
+    $lockShackle  = imagecolorallocate($canvas, 241, 245, 249);
+    $keyholeCol   = imagecolorallocate($canvas, 15, 23, 42);
 
     $cx = (float)($canvasSize / 2);
     $cy = (float)($canvasSize / 2);
@@ -69,11 +62,9 @@ function generateCleanIcon(int $targetSize, string $outputPath): void
     };
 
     if ($targetSize <= 16) {
-        // High-contrast, bold geometry for 16px toolbar icon
         $drawPoly($getShieldPoints(0.0), $rimColor);
         $drawPoly($getShieldPoints($scale * 1.5), $shieldDark);
 
-        // Bold, legible lock silhouette
         $shackleW = (int)($w * 0.38);
         $shackleH = (int)($h * 0.40);
         $shackleInnerW = (int)($w * 0.18);
@@ -83,33 +74,25 @@ function generateCleanIcon(int $targetSize, string $outputPath): void
         imagefilledellipse($canvas, (int)$cx, $shCenterY, $shackleW, $shackleH, $lockBodyCol);
         imagefilledellipse($canvas, (int)$cx, $shCenterY, $shackleInnerW, $shackleInnerH, $shieldDark);
 
-        // Lock body
         $bw = (int)($w * 0.46);
         $bh = (int)($h * 0.34);
         $bx = (int)($cx - ($bw / 2));
         $by = (int)($h * 0.44);
         imagefilledrectangle($canvas, $bx, $by, $bx + $bw, $by + $bh, $lockBodyCol);
-        // Small keyhole dot
         imagefilledellipse($canvas, (int)$cx, (int)($by + $bh * 0.45), (int)($w * 0.10), (int)($w * 0.10), $shieldDark);
     } else {
-        // Full rich rendering for 48px and 128px
-        // 1. Soft shadow
         $shadowPts = $getShieldPoints($scale * 0.8);
         for ($i = 1; $i < count($shadowPts); $i += 2) {
             $shadowPts[$i] += ($scale * 2.2);
         }
         $drawPoly($shadowPts, $shadowColor);
 
-        // 2. Shield Rim (Modern Cobalt)
         $drawPoly($getShieldPoints(0.0), $rimColor);
 
-        // 3. Shield Outer Fill
         $drawPoly($getShieldPoints($scale * 3.5), $shieldDark);
 
-        // 4. Inset Plate
         $drawPoly($getShieldPoints($scale * 7.0), $shieldPlate);
 
-        // 5. Lock Geometry
         $lockBodyW = (int)($w * 0.38);
         $lockBodyH = (int)($h * 0.28);
         $lockBodyX = (int)($cx - ($lockBodyW / 2));

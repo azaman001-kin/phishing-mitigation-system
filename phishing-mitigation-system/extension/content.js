@@ -1,18 +1,6 @@
-/**
- * AI-Powered Real-Time Phishing Mitigation System
- * Content Script (Manifest V3)
- *
- * Implements ContentScript from Chapter 3 (Figure 3.2, 3.3).
- * Fully supports:
- * - Dynamic Single Page Applications (SPA) & client-side route changes
- * - Automatic re-scanning on page navigation (e.g. unn.portal -> unn.portal/login)
- * - MutationObserver for dynamically injected login forms & deferred DOM elements
- * - On-demand scan triggers from BackgroundWorker and Popup UI
- */
 (function () {
   'use strict';
 
-  // Prevent duplicate execution if content script is injected multiple times
   if (window.__phishingMitigationShieldInjected) {
     return;
   }
@@ -28,9 +16,6 @@
       this.mutationTimeout = null;
     }
 
-    /**
-     * Reads all visible text from the page DOM using document.body.innerText.
-     */
     extractText() {
       if (!document.body) {
         return '';
@@ -38,32 +23,24 @@
       return (document.body.innerText || '').trim();
     }
 
-    /**
-     * Where the page's password or card forms send their data (absolute URLs).
-     * Only destinations are read, never what the user types. The backend uses
-     * them to spot a hacked page on a trusted site sending passwords elsewhere.
-     */
+    // Read form destinations only; never collect entered values.
     extractFormTargets() {
       const targets = new Set();
       for (const form of document.querySelectorAll('form')) {
         if (!form.querySelector('input[type="password" i], input[autocomplete^="cc-" i]')) continue;
-        // getAttribute, not form.action: an <input name="action"> can hide the property.
+        // An input named "action" can shadow form.action.
         const destinations = [form.getAttribute('action') || '',
           ...Array.from(form.querySelectorAll('[formaction]'), (el) => el.getAttribute('formaction') || '')];
         for (const destination of destinations) {
           try {
             targets.add(new URL(destination || window.location.href, document.baseURI).href);
           } catch (e) {
-            // unparseable destination: ignore
           }
         }
       }
       return Array.from(targets).slice(0, 20);
     }
 
-    /**
-     * Passes the extracted text to the BackgroundWorker via chrome.runtime.sendMessage()
-     */
     sendToBackend(text, url, callback, formTargets = []) {
       if (this.scanInProgress) {
         if (callback) callback({ status: 'in_progress' });
@@ -108,16 +85,12 @@
       );
     }
 
-    /**
-     * Performs a page scan if content or URL has changed (or if forced).
-     */
     executeScan(force = false, callback = null) {
       const activeUrl = window.location.href;
       const text = this.extractText();
       const formTargets = this.extractFormTargets();
       const formKey = formTargets.join('\n');
 
-      // Skip duplicate scan if URL, content and form destinations haven't changed, unless forced
       if (!force && activeUrl === this.lastScannedUrl && text === this.lastScannedText && formKey === this.lastFormKey) {
         if (callback) callback({ status: 'cached', url: activeUrl });
         return;
@@ -131,9 +104,6 @@
       this.sendToBackend(text, activeUrl, callback, formTargets);
     }
 
-    /**
-     * Removes the warning overlay if present (e.g. user navigated to safe page)
-     */
     removeOverlay() {
       const existing = document.getElementById('phishing-warning-overlay');
       if (existing) {
@@ -142,9 +112,6 @@
       }
     }
 
-    /**
-     * Injects or updates a full-page warning overlay into the DOM
-     */
     displayWarning(result, suspectUrl) {
       const confidencePct = ((result.confidence || 0) * 100).toFixed(1);
       const targetUrl = suspectUrl || window.location.href;
@@ -152,7 +119,6 @@
       let overlay = document.getElementById('phishing-warning-overlay');
 
       if (overlay) {
-        // Update existing overlay with new verdict info
         const confEl = overlay.querySelector('.pw-confidence');
         if (confEl) confEl.textContent = `${confidencePct}%`;
         const urlEl = overlay.querySelector('.pw-url-text');
@@ -246,7 +212,7 @@
         actions.hidden = false;
       });
       document.getElementById('pw-trust-yes')?.addEventListener('click', (event) => {
-        const yesBtn = event.currentTarget; // currentTarget is cleared once the event finishes
+        const yesBtn = event.currentTarget; // Keep a reference before the asynchronous handler yields.
         yesBtn.disabled = true;
         chrome.runtime.sendMessage({ type: 'TRUST_PAGE' }, (response) => {
           if (chrome.runtime.lastError || !response || response.status !== 'trusted') {
@@ -259,10 +225,6 @@
       });
     }
 
-    /**
-     * Words the warning for what triggered it: a confirmed phishing link from
-     * PhishTank/OpenPhish (cannot be marked safe) or the Naive Bayes classifier.
-     */
     describeWarningSource(overlay, result) {
       const known = result.source === 'known_url';
       const hacked = result.source === 'trusted_site_form';
@@ -277,7 +239,7 @@
             : 'Real-time Bayesian content inspection detected deceptive patterns, urgency coercion, or credential-harvesting indicators on this page.';
       }
       if (classification) classification.textContent = known ? 'Known Phishing Link' : hacked ? 'Possibly Hacked Site' : 'Phishing Detected';
-      // A list match is a confirmed report, not a prediction, so it has no percentage.
+      // Confirmed list matches have no model probability to display.
       const scoreLabel = overlay.querySelectorAll('.pw-metric-label')[1];
       if (scoreLabel) scoreLabel.textContent = known || hacked ? 'Evidence' : 'Confidence Score';
       if (known || hacked) {
@@ -287,17 +249,11 @@
       if (trustBtn) trustBtn.hidden = known;
     }
 
-    /**
-     * Updates UI / emits confirmation when page is legitimate.
-     */
     displaySafe(result) {
       this.removeOverlay();
       console.log('[PhishingMitigation] Page verified as legitimate. Confidence: ' + ((result.confidence || 0) * 100).toFixed(1) + '%');
     }
 
-    /**
-     * Listens for SPA navigation (HTML5 History API) and URL changes
-     */
     setupSpaAndUrlListeners() {
       const notifyUrlChange = () => {
         if (window.location.href !== this.lastScannedUrl) {
@@ -305,7 +261,6 @@
         }
       };
 
-      // Wrap history.pushState
       const originalPushState = history.pushState;
       if (typeof originalPushState === 'function') {
         history.pushState = function () {
@@ -314,7 +269,6 @@
         };
       }
 
-      // Wrap history.replaceState
       const originalReplaceState = history.replaceState;
       if (typeof originalReplaceState === 'function') {
         history.replaceState = function () {
@@ -329,7 +283,6 @@
         setTimeout(notifyUrlChange, 50);
       });
 
-      // Periodic check every 800ms for silent framework transitions
       setInterval(() => {
         if (window.location.href !== this.lastScannedUrl) {
           notifyUrlChange();
@@ -337,23 +290,17 @@
       }, 800);
     }
 
-    /**
-     * Observes DOM mutations for dynamically loaded login forms or async content
-     */
     setupDomObserver() {
       if (!window.MutationObserver) return;
       const OBSERVE = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['action', 'formaction', 'type'] };
 
       const observer = new MutationObserver((mutations) => {
-        // Debounce mutations so we don't spam the classifier during rapid rendering
         if (this.mutationTimeout) {
           clearTimeout(this.mutationTimeout);
         }
 
         this.mutationTimeout = setTimeout(() => {
           const currentText = this.extractText();
-          // Re-scan if significant text appeared or changed (>40 characters difference),
-          // or a password form now sends its data somewhere else
           if (Math.abs(currentText.length - this.lastScannedText.length) > 40
               || this.extractFormTargets().join('\n') !== this.lastFormKey) {
             this.executeScan(false);
@@ -372,16 +319,13 @@
       }
     }
 
-    /**
-     * Handles messages from background service worker and popup UI
-     */
     setupMessageListener() {
       chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.type === 'TRIGGER_SCAN' || message.type === 'FORCE_RESCAN') {
           this.executeScan(true, (result) => {
             sendResponse(result);
           });
-          return true; // Keep channel open for async response
+          return true; // Keep the message channel open for the asynchronous response.
         }
 
         if (message.type === 'GET_PAGE_TEXT') {
@@ -407,9 +351,6 @@
       });
     }
 
-    /**
-     * Initializer method
-     */
     init() {
       this.setupSpaAndUrlListeners();
       this.setupDomObserver();
@@ -417,7 +358,6 @@
 
       const runInitialScan = () => {
         this.executeScan(false);
-        // Secondary verification after 1.2s to capture late-rendering dynamic scripts
         setTimeout(() => {
           const currentText = this.extractText();
           if (currentText.length !== this.lastScannedText.length) {

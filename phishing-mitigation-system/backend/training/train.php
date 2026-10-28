@@ -11,14 +11,8 @@ $pre = new TextPreprocessor();
 
 ini_set('memory_limit', '2G');
 
-// Features seen in fewer documents than this are dropped: they are too rare to
-// carry reliable evidence and would bloat the model file.
 const MIN_DOC_FREQ = 3;
 
-/**
- * Turns per-class document counts into a model: drops rare features and uses
- * each class's own feature total as the Laplace denominator (Section 3.4.6).
- */
 function buildModel(array $counts, array $docCounts): array
 {
     $vocab = [];
@@ -48,7 +42,7 @@ function buildModel(array $counts, array $docCounts): array
     ];
 }
 
-/** Fits P = 1 / (1 + e^-(a*s + b)) to held-out log-odds by Newton's method (Platt scaling). */
+// Fit Platt scaling to held-out scores using Newton's method.
 function fitPlatt(array $scores, array $isPhishing): array
 {
     [$a, $b] = [0.01, 0.0];
@@ -78,7 +72,6 @@ function fitPlatt(array $scores, array $isPhishing): array
 $counts    = ['phishing' => [], 'legitimate' => []];
 $docCounts = ['phishing' => 0, 'legitimate' => 0];
 
-// Feature extraction: binarized document occurrences, one file at a time
 foreach (['phishing', 'legitimate'] as $class) {
     foreach (glob(__DIR__ . "/corpus/{$class}/*.txt") as $file) {
         $content = file_get_contents($file);
@@ -103,8 +96,7 @@ $vocab = $model['vocab'];
 $classTotals = $model['class_totals'];
 $counts = $model['counts'];
 
-// Calibration: train a second model without one website in five, score those
-// held-out websites' pages, and fit the mapping from log-odds to probability.
+// Hold out entire websites to keep calibration separate from training.
 $bundle = __DIR__ . '/datasets/phreshphish_training.jsonl.gz';
 if (is_file($bundle) && function_exists('gzopen')) {
     $heldOut = [];
@@ -157,7 +149,6 @@ if (isset($model['calibration'])) {
 }
 echo "\n";
 
-// Display Top 12 Discriminative Terms for Phishing
 arsort($counts['phishing']);
 $topPhishing = array_slice($counts['phishing'], 0, 12, true);
 echo "Top Phishing Indicator Features:\n";
@@ -165,7 +156,6 @@ foreach ($topPhishing as $word => $cnt) {
     printf("  %-24s : %d documents\n", $word, (int)$cnt);
 }
 
-// Display Top 12 Discriminative Terms for Legitimate
 arsort($counts['legitimate']);
 $topLegit = array_slice($counts['legitimate'], 0, 12, true);
 echo "\nTop Legitimate Indicator Features:\n";

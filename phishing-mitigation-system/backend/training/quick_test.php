@@ -1,9 +1,6 @@
 <?php
 declare(strict_types=1);
 
-// Quick sanity check you can run right after training, before the
-// extension or database exist:
-//   php training/quick_test.php "Your account will be suspended, verify now"
 
 require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';

@@ -1,8 +1,6 @@
 /backend/training/model/
 .env
 
-# Real pages written by training/import_dataset.php (source: training/datasets/)
 /backend/training/corpus/*/pp_*.txt
 
-# Phishing link lists downloaded by training/refresh_feeds.php (stale after 48 h)
 /backend/data/

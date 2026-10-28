@@ -1,27 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/**
- * AI-Powered Real-Time Phishing Mitigation System
- * Corpus Seed Script - Comprehensive, Balanced & Multi-Domain Training Corpus
- * 
- * Fulfills Chapter 1.5, Chapter 2.2.1, and Chapter 3.4 of the UNN project report.
- * Provides rich, realistic training data across 8 distinct domains to ensure
- * the Multinomial Naive Bayes classifier achieves maximum accuracy and zero false
- * alarms when evaluated on live, random websites.
- */
-
 $phishingDir   = __DIR__ . '/corpus/phishing';
 $legitimateDir = __DIR__ . '/corpus/legitimate';
 
 if (!is_dir($phishingDir)) mkdir($phishingDir, 0777, true);
 if (!is_dir($legitimateDir)) mkdir($legitimateDir, 0777, true);
 
-// --------------------------------------------------------------------------
-// PHISHING TRAINING SAMPLES (Deception, Urgency, Threat, Credential Harvesting)
-// --------------------------------------------------------------------------
 $phishingSamples = [
-    // 1. Banking & Financial Phishing
     "urgent_bank_lockout" => "URGENT SECURITY NOTICE: Your bank account has been temporarily restricted due to unrecognized login attempts from an unknown IP address. To restore full access and prevent permanent termination, you must verify your identity immediately. Click here to confirm your account number, login credentials, and security questions. Failure to complete this security verification within 24 hours will lead to indefinite suspension.",
     "chase_security_alert" => "Chase Online Alert: We detected an unauthorized wire transfer of $2,850.00 originating from your checking account. If you did not authorize this transaction, visit our secure verification portal immediately to cancel the transfer and reset your online banking PIN. Do not ignore this alert as funds will be permanently disbursed if unconfirmed.",
     "wells_fargo_kyc" => "Wells Fargo Customer Advisory: Regulatory compliance requires all account holders to update their Know Your Customer records. Your debit card privileges and ATM withdrawals have been placed on hold. Log in to our secure verification gateway right now to re-activate your profile and confirm your identity.",
@@ -37,7 +23,6 @@ $phishingSamples = [
     "citibank_wire_hold" => "Citibank Security Alert: A pending outgoing wire payment of $4,200.00 is awaiting your authorization. If you did not schedule this payment, click cancel transaction immediately and confirm your online user ID and password.",
     "barclays_account_freeze" => "Barclays Online Warning: Your online banking access has been suspended due to multiple incorrect passcode attempts. Click here to confirm your 16-digit card number, sort code, and security passcode to restore your account.",
 
-    // 2. Webmail, Microsoft & Google SSO Phishing
     "outlook_storage_quota" => "Microsoft Outlook Web Access Warning: Your email mailbox has reached 98.9% of its allocated storage quota. All incoming emails are currently queued and will be returned to sender if not addressed. Click the link to upgrade your mailbox capacity for free and re-enter your Microsoft 365 password to avoid account termination.",
     "gmail_security_breach" => "Google Workspace Security Warning: An unrecognized login from Moscow Russia was detected on your account. If this was not you, someone has unauthorized access to your emails and personal files. Verify your Google account immediately and confirm your secondary password to secure your account from hackers.",
     "webmail_server_migration" => "IT Helpdesk Notice: Our corporate mail server is undergoing a critical infrastructure migration. All employees and students are required to validate their active directory credentials immediately. Failure to verify will result in complete deletion of your corporate inbox and mailbox credentials.",
@@ -49,7 +34,6 @@ $phishingSamples = [
     "docusign_urgent_signature" => "DocuSign Electronic Signature Alert: You have received an urgent revised employment contract requiring your immediate review and signature. Click below to log in with your email provider credentials to view the confidential document before it expires.",
     "adobe_encrypted_document" => "Adobe Document Cloud: A password-protected financial audit PDF has been shared with you via Adobe Secure Cloud. Authenticate with your company email credentials to unlock and view the confidential PDF.",
 
-    // 3. Crypto & DeFi Wallet Scams
     "metamask_wallet_suspended" => "MetaMask Notification: Due to updated decentralized regulations, your wallet requires KYC compliance before you can withdraw or swap Ethereum. Connect your software wallet immediately and verify your 12-word Secret Recovery Phrase to keep your digital assets safe.",
     "trust_wallet_airdrop" => "Trust Wallet Announcement: You have qualified to receive an exclusive airdrop reward of 2,500 USDT. Claim your complimentary token allocation now by synchronizing your wallet and submitting your mnemonic seed phrase into our decentralized portal.",
     "binance_withdrawal_freeze" => "Binance Security Alert: An unauthorized withdrawal attempt of 0.75 BTC has triggered an automatic freeze on your exchange account. To cancel this withdrawal and unfreeze your assets, submit your two-factor authentication backup code and password immediately.",
@@ -58,7 +42,6 @@ $phishingSamples = [
     "phantom_solana_airdrop" => "Phantom Wallet Notification: 50 SOL staking bonus has been allocated to your wallet address. Connect your Solana wallet and import your recovery private key to claim your staking reward before it expires.",
     "uniswap_v4_migration" => "Uniswap Protocol Announcement: Urgent migration to Uniswap V4 liquidity contracts required. Users must re-synchronize their liquidity provider tokens by signing with their wallet recovery phrase or private key.",
 
-    // 4. Logistics & Delivery Fee Traps
     "dhl_unpaid_customs" => "DHL Express Tracking Alert: Your shipment package with tracking number DH-84920489 could not be delivered due to unpaid customs clearance duty of $2.95. Click the link to complete payment and enter your credit card information to reschedule redelivery.",
     "fedex_address_correction" => "FedEx Delivery Manager: We attempted delivery of your parcel today but found an incomplete recipient address. Your package is currently stored at the local distribution depot. Update your contact address and pay a small rescheduling fee immediately to avoid return to sender.",
     "usps_reschedule_delivery" => "United States Postal Service Notification: Your package has arrived at the sorting facility but cannot be dispatched due to missing zip code verification. Confirm your full address and debit card information within 12 hours to receive your scheduled parcel.",
@@ -66,7 +49,6 @@ $phishingSamples = [
     "royal_mail_redelivery" => "Royal Mail Notice: Your package GB-99238491 could not be delivered because no one was home to sign. A redelivery fee of £1.99 is required. Enter your debit card details and billing address immediately to select a new delivery date.",
     "evri_courier_hold" => "Evri Courier Alert: Your delivery driver was unable to locate your house address. Package stored at local hub. Update your delivery address and pay the £1.45 re-routing charge to receive your parcel tomorrow.",
 
-    // 5. Brand, Streaming & Social Media Deceptions
     "facebook_copyright_infringement" => "Meta Security Team: Your Facebook business page has violated our community copyright guidelines. Your account will be permanently deactivated within 24 hours. If you believe this is a mistake, submit an appeal immediately by entering your password and two-factor code.",
     "instagram_blue_badge" => "Instagram Verified Badge Team: Congratulations! Your profile has been approved for the verified blue checkmark. To claim your badge and activate your creator benefits, verify your login details and phone number on our official verification portal.",
     "apple_id_lockout" => "Apple Support Alert: Your Apple ID was accessed from an unrecognized browser in China. For your protection, your iCloud storage, Find My iPhone, and App Store purchases have been locked. Verify your credentials and security answers immediately.",
@@ -76,7 +58,6 @@ $phishingSamples = [
     "twitter_blue_suspension" => "X Security Notification: Your verified subscription status has been suspended due to suspicious engagement activity. Click here to confirm your password and phone verification code to retain your blue checkmark.",
     "whatsapp_voicemail_trap" => "WhatsApp Web Notification: You have received a new voice message (0:48). Click play to listen to your audio memo. You must confirm your mobile phone number and 6-digit SMS verification code to listen.",
 
-    // 6. Government, Tax & Lottery Lures
     "irs_tax_refund_notice" => "Internal Revenue Service Notice: After the final calculation of your annual tax return, you are eligible to receive a tax refund of $1,420.50. To deposit this payment into your bank account, verify your social security number and banking credentials online now.",
     "hmrc_rebate_calculation" => "HM Revenue & Customs Alert: You have an outstanding tax rebate pending from the previous fiscal year. To claim your refund directly to your debit card, click below and fill in your banking information on our secure refund gateway.",
     "lottery_jackpot_winner" => "International Mega Millions Notification: Your email address was selected as the lucky winner of the second tier cash prize of $850,000.00. To claim your prize funds, submit your identification documents, home address, and bank account number immediately.",
@@ -85,23 +66,17 @@ $phishingSamples = [
     "nigerian_pension_audit" => "National Pension Commission Warning: Urgent pensioner verification exercise. All beneficiaries must update their biometric data and bank account details online immediately or risk permanent forfeiture of monthly pension arrears.",
     "central_bank_fund_release" => "Central Bank of Nigeria Official Release: An overdue contractual payment of $10,500,000.00 has been approved for transfer to your designated account. Submit your full banking details, international passport, and administrative processing fee to release wire transfer.",
 
-    // 7. Security Software & Tech Support Scams
     "geek_squad_auto_renewal" => "Geek Squad Protection Alert: Your annual subscription for Total Tech Support has automatically renewed for $399.99 and charged to your account. If you wish to cancel this transaction and claim a full refund, call our support desk or verify your bank account details immediately.",
     "norton_antivirus_billing" => "Norton LifeLock Security: We successfully renewed your 3-year antivirus subscription for $499.00. This charge will appear on your bank statement within 24 hours. To dispute this charge and request immediate refund, verify your customer payment portal credentials.",
     "mcafee_subscription_warning" => "McAfee Virus Protection: Your computer is currently unprotected. Five severe trojan infections were detected on your system. Click here to renew your antivirus license immediately and enter your credit card information to clean your infected machine.",
     "microsoft_defender_alert" => "Windows Defender Security Warning: Critical system error 0x80070002. Your computer has been locked due to illegal spyware activity. Do not restart your computer. Enter your Microsoft credentials immediately to authenticate and unlock your system.",
 
-    // 8. Academic, Student Grant & University Phishing
     "unn_portal_password_reset" => "UNN Student Affairs Notice: Urgent update to student portal authentication servers. All University of Nigeria students must re-validate their university registration number, matriculation credentials, and portal password within 24 hours to prevent cancellation of semester course enrollment.",
     "student_loan_forgiveness" => "Federal Student Aid Alert: Your application for student loan debt cancellation has reached the final disbursement stage. To authorize transfer of your loan forgiveness funds, log in with your FSA ID and confirm your banking routing credentials immediately.",
     "campus_bookstore_grant" => "University Bookstore Grant Notice: You have been selected to receive a $500 academic textbook voucher for the current semester. Confirm your student email address and login password to claim your digital voucher before funds are redistributed."
 ];
 
-// --------------------------------------------------------------------------
-// LEGITIMATE TRAINING SAMPLES (Authentic Web Platforms, Portals, Docs, News)
-// --------------------------------------------------------------------------
 $legitimateSamples = [
-    // 1. Authentic Search Engine & Portal Pages
     "google_search_home" => "Google Search I'm Feeling Lucky. Google offered in English, Hausa, Igbo, Yoruba. About Google, Store, Gmail, Images, Sign in. Search settings, Privacy, Terms. Advertising, Business, How Search works. Our third-party cookies policy helps protect user privacy across web platforms. Google apps and services provide personalized recommendations and secure browsing.",
     "google_search_results" => "Google Search Results: About 1,420,000,000 results in 0.42 seconds. People also ask: What are common cybersecurity practices? How does multi-factor authentication protect online accounts? Videos, News, Images, Maps, Books, Finance. Search tools: Any time, All results, Clear filters. Google Account settings, Privacy policy, Terms of service, Send feedback, Get help.",
     "google_account_signin" => "Sign in to your Google Account. Use your Google Account. Email or phone number. Forgot email? To continue, Google will share your name, email address, language preference, and profile picture with this application. Not your computer? Use Guest mode to sign in privately. Learn more about using Guest mode. Create account, For my personal use, For work or my business. English United States, Help, Privacy, Terms.",
@@ -109,7 +84,6 @@ $legitimateSamples = [
     "bing_search_portal" => "Microsoft Bing Search: Explore trending news, weather forecasts, maps, and web search results. Sign in with your Microsoft account to earn rewards points. Images, Videos, Shopping, News. Bing search settings, Privacy statement, Legal notices, Advertise on Bing, Feedback.",
     "duckduckgo_privacy_search" => "DuckDuckGo: The search engine that doesn't track you. Privacy simplified. We don't store your personal information. We don't follow you around with ads. We don't track you across the web. Search anonymously. Private search, tracker blocking, and site encryption.",
 
-    // 2. Authentic Social Media & Platform Login Pages
     "facebook_login_page" => "Facebook helps you connect and share with the people in your life. Log in to Facebook. Email address or phone number. Password. Log In. Forgotten password? Create new account. Create a Page for a celebrity, brand or business. Sign Up, Log In, Messenger, Facebook Lite, Video, Places, Games, Marketplace, Meta Pay, Meta Store, Privacy Policy, Terms, Help Center, Contact uploading and non-users.",
     "facebook_user_feed" => "Facebook Feed: What's on your mind? Share updates, photos, and videos with friends and family. Watch live videos, browse community groups, and marketplace listings. Account settings, privacy shortcuts, dark mode preferences, language options, help and support center, log out.",
     "github_login_portal" => "Sign in to GitHub. Username or email address. Password. Forgot password? Sign in. Sign in with a passkey. New to GitHub? Create an account. Terms, Privacy, Docs, Contact GitHub Support, Manage cookies, Do not share my personal information. GitHub is where over 100 million developers shape the future of software.",
@@ -120,7 +94,6 @@ $legitimateSamples = [
     "linkedin_signin_page" => "LinkedIn: Stay updated on your professional world. Sign in. Email or phone. Password. Show. Forgot password? Sign in. Keep me logged in. By clicking Agree & Join, you agree to the LinkedIn User Agreement, Privacy Policy, and Cookie Policy. New to LinkedIn? Join now.",
     "apple_id_account_manage" => "Sign in with your Apple ID. Manage your Apple account, iCloud storage, payment methods, and device security. Your Apple ID is the account you use for all Apple services. Enter your Apple ID and password. Forgotten your Apple ID or password? Create your Apple ID today. Apple Support, Privacy Policy, Use of Cookies, Legal.",
 
-    // 3. Authentic Online Banking & Financial Portals (Genuine Login/Advisories/Disclosures)
     "genuine_bank_login" => "Welcome to First National Bank Online Banking. Secure Customer Log In. Username or Access ID. Password. Remember User ID. Token security key. Forgot User ID or Password? Register for Online and Mobile Banking. Explore checking accounts, savings rates, mortgages, auto loans, and investment planning. Member FDIC. Equal Housing Lender. Security Center: We will never call or message you asking for your password or debit card PIN.",
     "bank_financial_advisory" => "Consumer Banking Security Advisory: Learn how to protect your finances online. Enable two-factor authentication, set up account transaction alerts, and monitor your monthly bank statements. If you suspect fraudulent activity on your account, contact our 24/7 customer service helpline directly through the phone number on the back of your card. Federal Deposit Insurance Corporation (FDIC) Consumer Protection Guidelines. Member FDIC. Equal Housing Lender. First National Bank Corporate Headquarters. Toll-free 24/7 Telephone Banking Support. All Rights Reserved. Copyright 2026. Online Banking Service Agreement, Privacy and Security Disclosures.",
     "chase_official_homepage" => "JPMorgan Chase & Co. Banking, Credit Cards, Mortgages, Auto Financing, Investing. Sign in to your Chase account. Username, Password. Remember me. Forgot username/password? Not enrolled? Sign up now. Explore Chase Sapphire credit card rewards, high yield savings accounts, home lending, and business banking solutions. Member FDIC. Equal Opportunity Lender.",
@@ -131,18 +104,15 @@ $legitimateSamples = [
     "paypal_official_dashboard" => "PayPal: Send money, pay online, or set up a merchant payment gateway. Log in to your PayPal account. Email or mobile number. Next. Forgot password? Sign Up. Pay in 4 interest-free installments. PayPal Buyer Protection covers eligible purchases. Fees, Security, Help, Contact, Legal, Privacy.",
     "stripe_developer_portal" => "Stripe: Financial infrastructure for the internet. Millions of businesses of all sizes use Stripe online and in person to accept payments, send payouts, and manage their business processes online. Documentation, API reference, client libraries, webhooks, compliance, and PCI DSS Level 1 certification.",
 
-    // 4. Authentic Crypto & Web3 Documentation
     "metamask_official_docs" => "MetaMask: A crypto wallet & gateway to blockchain apps. MetaMask provides the simplest yet most secure way to connect to blockchain-based applications. You are always in control when interacting on the new decentralized web. Download MetaMask for Chrome, iOS, and Android. Learn how to store your Secret Recovery Phrase securely offline.",
     "binance_academy_article" => "Binance Academy: Blockchain and Cryptocurrency Education. What is Public-Key Cryptography? Asymmetric cryptography uses pairs of keys: public keys which may be disseminated widely, and private keys which are known only to the owner. Never share your private keys or seed phrases with any third-party website.",
     "ledger_official_security" => "Ledger Hardware Wallets: The smartest way to secure, buy, and manage your crypto. When you own cryptocurrencies, what you really own is a private key that gives you access to your coins. Ledger hardware wallets store your private keys inside a certified secure element chip completely offline away from internet hackers.",
 
-    // 5. Authentic Logistics & Tracking Portals
     "dhl_tracking_portal" => "DHL Express Tracking Services: Track shipments, courier deliveries, and global logistics packages. Enter your 10-digit tracking number to view real-time transit status, origin customs clearance, estimated delivery date, and signature confirmation upon delivery. Customer Service, Shipping FAQs, Express Worldwide. Deutsche Post DHL Group Corporate Logistics. Customer Service Helpline, Frequently Asked Questions, Terms and Conditions of Carriage. Privacy and Cookies Notice, Legal Notice, Dispute Resolution. Copyright 2026 DHL International GmbH. All rights reserved.",
     "fedex_tracking_portal" => "FedEx Tracking: Track your shipment status from dispatch to delivery. Sign up for FedEx Delivery Manager to customize delivery times, request package hold at a FedEx location, and receive delivery notifications via SMS or email. Rates, transit times, shipping tools. Customer Support 1-800-GO-FEDEX. Corporate Information, About FedEx, Careers, Investor Relations. Copyright 2026 Federal Express Corporation. All rights reserved. Terms of Use, Privacy Policy, Site Map, Security and Fraud Awareness.",
     "usps_official_services" => "USPS Postal Service: Welcome to USPS.com. Track packages, print shipping labels, calculate postage, buy stamps, and set up Informed Delivery. Preview incoming letters and track package status digitally. Official government agency of the United States Postal Service. Copyright 2026 USPS. All Rights Reserved. Privacy Policy, Terms of Use, FOIA, No FEAR Act EEO Data, Inspector General, Postal Customer Council.",
     "ups_tracking_portal" => "UPS Tracking: Track parcels and freight consignments internationally. Enter tracking number or info-notice number. View proof of delivery and delivery change options. Explore supply chain solutions, sustainable logistics, and retail drop-off locations. Copyright 2026 United Parcel Service of America, Inc. All rights reserved. Privacy Notice, Terms and Conditions.",
 
-    // 6. University & Academic Portals (UNN & Higher Education)
     "unn_portal_announcement" => "University of Nigeria, Nsukka - Department of Computer Science. Welcome students to the new academic session. The course registration portal is now open for all undergraduate students. Please consult your academic advisers to review your course selections before finalizing your semester registration. Lectures commence next Monday according to the published faculty timetable.",
     "unn_library_guide" => "Nnamdi Azikiwe Library Information Guide: The University of Nigeria library system offers registered students and faculty access to comprehensive academic databases, digital journals, and textbook archives. Students can borrow research materials using their valid university identification cards during regular operating hours.",
     "academic_conference_call" => "Call for Papers: The Annual International Conference on Software Engineering and Information Systems invites submissions of original research papers. Topics include machine learning applications, cyber security protocols, cloud architecture, and data privacy. All accepted papers will be published in the peer-reviewed conference proceedings.",
@@ -151,7 +121,6 @@ $legitimateSamples = [
     "unn_student_portal_login" => "University of Nigeria, Nsukka Student Information System Portal. Welcome to the UNN Undergraduate and Postgraduate Portal. Enter your Student Registration Number or Matriculation Number and Password to access your profile. Forgot Password? Reset portal credentials. Check admission status, pay school fees, generate remita RRR invoice code, enroll for semester courses, view departmental academic transcript, and print graduation clearance certificates. Directorate of ICT, University of Nigeria, Nsukka, Enugu State, Nigeria. All Rights Reserved. Official Portal Privacy Policy. ICT Support Desk: customerservice.ict@unn.edu.ng.",
     "unn_ict_center_guide" => "University of Nigeria Information Communication Technology (ICT) Center: Providing campus-wide internet connectivity, institutional email provisioning, and student computing facilities across Nsukka and Enugu campuses. Submit IT support tickets for portal login issues or Wi-Fi authentication.",
 
-    // 7. Technical Documentation & Open Source
     "php_documentation_guide" => "PHP Hypertext Preprocessor Documentation: PHP is a popular general-purpose scripting language that is especially suited to web development. Fast, flexible and pragmatic, PHP powers everything from your blog to the most popular websites in the world. Learn about modern PHP features including typed properties, enumerations, fibers, and readonly classes.",
     "mysql_indexes_tutorial" => "Optimizing Database Queries with MySQL Indexes: Indexes are used to find rows with specific column values quickly. Without an index, MySQL must begin with the first row and then read through the entire table to find relevant rows. The larger the table, the more this costs. B-tree indexes are effective for column comparisons in expressions that use operators.",
     "javascript_async_await" => "Understanding Asynchronous JavaScript with Promises and Async Await: In JavaScript, asynchronous programming allows non-blocking operations such as HTTP network requests and file streaming. Using the async and await keywords provides cleaner syntax for handling asynchronous flows compared to traditional callback functions.",
@@ -162,7 +131,6 @@ $legitimateSamples = [
     "mdn_web_security" => "MDN Web Docs: Web Security Principles. Content Security Policy (CSP), Cross-Origin Resource Sharing (CORS), HTTPS encryption, and HTTP-only cookies are fundamental defense mechanisms for protecting web applications against cross-site scripting and session hijacking.",
     "stack_overflow_faq" => "Stack Overflow: How do I ask a good question? Focus on a specific problem. Describe what you've tried and provide a minimal, reproducible example. Help others understand your goal by posting code snippets and error messages.",
 
-    // 8. News, Media, Reference & E-Commerce
     "wikipedia_homepage" => "Wikipedia The Free Encyclopedia. Welcome to Wikipedia, the free encyclopedia that anyone can edit. 6,800,000 articles in English. Today's featured article, Did you know, In the news, On this day. Portal directory: Arts, Biography, Geography, History, Mathematics, Science, Society, Technology. Community portal, Recent changes, Upload file, Donate.",
     "wikipedia_cybersecurity_entry" => "Computer Security (Cybersecurity): The protection of computer systems and networks from attack by malicious actors that may result in unauthorized information disclosure, theft of or damage to hardware, software, or data, as well as disruption of services. Common countermeasures include firewalls, antivirus software, and intrusion detection systems.",
     "bbc_world_news" => "BBC News: Global headlines, business updates, technology breakthroughs, and cultural analysis. In-depth reporting from correspondents around the world. Weather forecasts, sports results, and documentary features. BBC is a registered trademark of the British Broadcasting Corporation.",
@@ -174,7 +142,6 @@ $legitimateSamples = [
     "terms_of_service_standard" => "General Terms of Service: By accessing or utilizing our platform, you agree to comply with these terms and conditions. Users are prohibited from reverse engineering our services, transmitting harmful code, or utilizing automated scripts to scrape proprietary content without permission."
 ];
 
-// Clean existing corpus directories
 array_map('unlink', glob("{$phishingDir}/*.txt"));
 array_map('unlink', glob("{$legitimateDir}/*.txt"));
 

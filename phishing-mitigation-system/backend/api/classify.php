@@ -27,16 +27,12 @@ $rawInput = file_get_contents('php://input');
 $input    = json_decode($rawInput, true) ?? [];
 $pageText = (string) ($input['page_text'] ?? '');
 $pageUrl  = (string) ($input['page_url'] ?? '');
-// Destinations of the page's password/card forms (the extension never sends typed values)
 $formTargets = array_values(array_filter(
     array_slice(is_array($input['form_targets'] ?? null) ? $input['form_targets'] : [], 0, 20),
     fn ($t) => is_string($t) && strlen($t) <= 2048
 ));
 
-// Step 1: confirmed phishing links (PhishTank/OpenPhish) are blocked by address.
-// Step 2: well-known sites are cleared by address before any text is read,
-//         unless a password/card form there sends data to an untrusted website.
-// Step 3: everything else goes to the Naive Bayes classifier.
+// Check confirmed phishing URLs before applying the trusted-site list.
 $known = (new KnownPhishingLookup(__DIR__ . '/../data/known_phishing'))->lookup($pageUrl);
 if ($known['status'] === 'matched') {
     $response = ['status' => 'phishing', 'label' => 'phishing', 'confidence' => 1.0, 'source' => 'known_url', 'providers' => $known['providers']];
@@ -69,7 +65,6 @@ if ($known['status'] === 'matched') {
     }
 }
 
-// Persist scan result to MySQL scan_log table (defensive catch so DB never blocks API)
 try {
     (new ScanLogger())->logResult($pageUrl, $response['label'], (float) $response['confidence'], strlen($pageText));
 } catch (\Throwable $e) {

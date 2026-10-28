@@ -1,14 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Receives "This page is safe" reports from the extension's warning screen and
- * stores them in the mistake_report table for the team to review.
- *
- * POST JSON: {page_url, page_text, model_label, model_confidence}
- * Reply:     {status: "recorded", id} or {status: "error", message}
- */
-
 require_once __DIR__ . '/../src/ScanLogger.php';
 require_once __DIR__ . '/../src/MistakeReport.php';
 

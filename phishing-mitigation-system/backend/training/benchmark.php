@@ -1,18 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Independent test of the trained model (model/model.json) on 2,210 real web
- * pages that were never used for training: datasets/phreshphish_benchmark.jsonl.gz.
- * None of these pages' websites appear in the training data.
- *
- * Uses the same decision rules as api/classify.php: trusted-list sites are
- * safe; fewer than 20 features is inconclusive; phishing needs label
- * "phishing" with confidence >= PhishingClassifier::WARNING_THRESHOLD.
- *
- * Usage: php training/benchmark.php
- */
-
 require_once __DIR__ . '/../src/TextPreprocessor.php';
 require_once __DIR__ . '/../src/PhishingClassifier.php';
 require_once __DIR__ . '/../src/TrustedSites.php';

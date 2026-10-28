@@ -1,9 +1,4 @@
-# Well-known websites that are never flagged. A page is trusted when its host
-# equals one of these domains or is a subdomain of it (www.google.com, unnportal.unn.edu.ng).
-# Lines starting with "!" are excluded even when their parent domain is trusted,
-# because anyone can publish pages there (Google Docs/Sites/Forms, OneDrive, ...).
-# Phishing kits copy the login pages of exactly these sites word for word, so text
-# alone cannot tell the copy from the original; the address can.
+# Entries include subdomains; ! entries take precedence over trusted parents.
 google.com
 google.com.ng
 youtube.com
@@ -116,6 +111,5 @@ legit.ng
 !documents.adobe.com
 !teams.live.com
 
-# Demo only: lets the test bench show a "hacked trusted site" on your own computer.
-# Browsers send every *.localhost address to this machine, so it matches no real website.
+# Local host for the hacked-site demo.
 trusted-demo.localhost
