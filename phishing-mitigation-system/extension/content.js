@@ -217,6 +217,7 @@
         chrome.runtime.sendMessage({ type: 'TRUST_PAGE' }, (response) => {
           if (chrome.runtime.lastError || !response || response.status !== 'trusted') {
             console.warn('[PhishingMitigation] Could not mark page as safe.', chrome.runtime.lastError || response);
+            confirmBox.querySelector('.pw-trust-text').textContent = response?.message || 'Could not save your report. Check the backend connection and try again.';
             yesBtn.disabled = false;
             return;
           }

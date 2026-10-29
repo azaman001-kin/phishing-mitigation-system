@@ -229,8 +229,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!activeTab || !activeTab.id || !trustAction) return;
     trustBtn.disabled = true;
     const type = trustAction === 'trust' ? 'TRUST_PAGE' : 'UNTRUST_PAGE';
-    chrome.runtime.sendMessage({ type, tabId: activeTab.id }, () => {
-      void chrome.runtime.lastError;
+    chrome.runtime.sendMessage({ type, tabId: activeTab.id }, (response) => {
+      if (chrome.runtime.lastError || !response || response.status === 'error') {
+        trustNote.textContent = response?.message || 'Could not save your change. Check the backend connection and try again.';
+        trustBtn.disabled = false;
+        return;
+      }
       const key = `scan_tab_${activeTab.id}`;
       chrome.storage.session.get([key], (res) => renderRecord(res[key], activeTab.url));
     });

@@ -36,11 +36,12 @@ async function applyUserTrust(data, pageUrl) {
   return trusted ? { ...data, status: 'user_trusted', model_status: 'phishing', trusted_at: trusted.at } : data;
 }
 
-async function finishScan(tabId, pageUrl, pageText, data, sendResponse) {
+async function finishScan(tabId, pageUrl, pageText, data, sendResponse, endpoint = primaryEndpoint) {
   const result = await applyUserTrust(data, pageUrl);
   updateBadge(tabId, result.status);
   saveScanRecord(tabId, {
     ...result,
+    apiEndpoint: endpoint,
     url: pageUrl,
     textLength: pageText.length,
     scannedAt: Date.now(),
@@ -61,8 +62,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    fetchVerdict(primaryEndpoint, pageText, pageUrl, formTargets)
-      .then((data) => finishScan(tabId, pageUrl, pageText, data, sendResponse))
+    const scanEndpoint = primaryEndpoint;
+    fetchVerdict(scanEndpoint, pageText, pageUrl, formTargets)
+      .then((data) => finishScan(tabId, pageUrl, pageText, data, sendResponse, scanEndpoint))
       .catch(async (err) => {
         console.warn(`Primary endpoint [${primaryEndpoint}] failed. Trying fallbacks...`, err);
         for (const endpoint of API_ENDPOINTS) {
@@ -70,7 +72,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           try {
             const data = await fetchVerdict(endpoint, pageText, pageUrl, formTargets);
             primaryEndpoint = endpoint;
-            await finishScan(tabId, pageUrl, pageText, data, sendResponse);
+            await finishScan(tabId, pageUrl, pageText, data, sendResponse, endpoint);
             return;
           } catch (e) {
           }
@@ -175,7 +177,9 @@ async function trustPage(tabId) {
   if (!key || record.status !== 'phishing') throw new Error('This tab has no phishing warning to correct');
   if (record.source === 'known_url') throw new Error('Confirmed phishing links cannot be marked as safe');
 
-  // Save locally before reporting so trust still works when the backend is offline.
+  // Confirm storage before dismissing the warning so failed reports can be retried.
+  const reported = await sendMistakeReport(tabId, record);
+  if (!reported) throw new Error('Could not save your report. Check that the backend and MySQL are running, then try again.');
   const trusted = await getTrustedPages();
   trusted[key] = { url: record.url, at: Date.now() };
   await chrome.storage.local.set({ [TRUSTED_PAGES]: trusted });
@@ -185,7 +189,6 @@ async function trustPage(tabId) {
   updateBadge(tabId, updated.status);
   chrome.tabs.sendMessage(tabId, { type: 'APPLY_TRUST' }, () => void chrome.runtime.lastError);
 
-  const reported = await sendMistakeReport(tabId, record);
   return { status: 'trusted', reported };
 }
 
@@ -214,22 +217,35 @@ async function sendMistakeReport(tabId, record) {
       resolve(chrome.runtime.lastError || !response ? '' : String(response.text || ''));
     });
   });
-  try {
-    const res = await fetch(primaryEndpoint.replace(/classify\.php$/, 'report.php'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        page_url: record.url,
-        page_text: pageText.slice(0, 20000),
-        model_label: record.label || 'phishing',
-        model_confidence: Number(record.confidence) || 0,
-      }),
-    });
-    return res.ok && (await res.json()).status === 'recorded';
-  } catch (e) {
-    console.warn('Mistake report not sent:', e);
-    return false;
+  // A scan's server survives service-worker restarts in session storage.
+  // Older scan records have no endpoint, so allow discovery for those records.
+  const endpoints = record.apiEndpoint
+    ? [record.apiEndpoint]
+    : [...new Set([primaryEndpoint, ...API_ENDPOINTS])];
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint.replace(/classify\.php$/, 'report.php'), {
+        method: 'POST',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          page_url: record.url,
+          page_text: pageText.slice(0, 20000),
+          model_label: record.label || 'phishing',
+          model_confidence: Number(record.confidence) || 0,
+        }),
+      });
+      if (!res.ok) {
+        console.warn('Mistake report rejected:', endpoint, res.status);
+        if (res.status === 404) continue;
+        return false;
+      }
+      return (await res.json()).status === 'recorded';
+    } catch (e) {
+      console.warn('Mistake report not sent:', e);
+    }
   }
+  return false;
 }
 
 function updateBadge(tabId, status) {
